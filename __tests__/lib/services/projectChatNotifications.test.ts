@@ -1,3 +1,5 @@
+jest.mock('next/server', () => ({ after: jest.fn((fn: () => Promise<void>) => { void fn(); }) }));
+import { after } from 'next/server';
 jest.mock('@/lib/queries/projectChat', () => ({ getChatPeople: jest.fn() }));
 jest.mock('@/lib/queries/notificationEvents', () => ({ createNotificationEvent: jest.fn(async () => ({ id: 1 })) }));
 jest.mock('@/lib/services/email/emailService', () => ({ sendEmail: jest.fn(async () => ({})) }));
@@ -12,6 +14,14 @@ it('notifies by full name or email only within the project, once per recipient',
   await notifyProjectChat({ ...notice, body: 'Hola @Ana López, @ana@example.org y @luis@example.org. @Yo @otro@example.org' });
   expect(sendEmail).toHaveBeenCalledTimes(2);
   for (const p of [ana, luis]) expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: p.id, message: expect.objectContaining({ subject: expect.stringContaining('Campaña'), to: { name: p.name, email: p.email } }) }));
+});
+it('handles punctuation before a full name and queues mail after the response', async () => {
+  (after as jest.Mock).mockImplementationOnce(() => {});
+  await notifyProjectChat({ ...notice, body: '¿@Ana López, lo revisas?' });
+  expect(after).toHaveBeenCalledTimes(1);
+  expect(sendEmail).not.toHaveBeenCalled();
+  await (after as jest.Mock).mock.calls[0][0]();
+  expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: ana.id }));
 });
 it('notifies the parent author without a mention; does not notify former participants', async () => {
   await notifyProjectChat({ ...notice, body: 'Claro', parentAuthorId: 11 });
