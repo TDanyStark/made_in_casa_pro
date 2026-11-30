@@ -4,6 +4,8 @@ jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 
 jest.mock('@/lib/session', () => ({ decrypt: async () => ({ id: 21 }) }));
 jest.mock('@/lib/queries/projects', () => ({ userCanAccessProject: jest.fn(), getProjectById: async () => ({ id: 3, title: 'Campaña' }) }));
 jest.mock('@/lib/db', () => ({ db: { execute: jest.fn() } }));
+jest.mock('@/lib/services/projectChatNotifications', () => ({ notifyProjectChat: jest.fn() }));
+import { notifyProjectChat } from '@/lib/services/projectChatNotifications';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '@/api/projects/[id]/chat/route';
 import { userCanAccessProject } from '@/lib/queries/projects';
@@ -34,6 +36,7 @@ it('posts as the session user, not a client-supplied author', async () => {
   execute.mockResolvedValue({ rows: [{ id: 44, parent_author_id: null }] });
   expect((await post({ body: 'Hola', authorId: 999 }))?.status).toBe(201);
   expect(execute).toHaveBeenCalledWith(expect.objectContaining({ args: [3, 21, 'Hola', null] }));
+  expect(notifyProjectChat).toHaveBeenCalledWith({ projectId: 3, title: 'Campaña', authorId: 21, messageId: 44, body: 'Hola', parentAuthorId: null });
 });
 it('rejects a reply if the insert cannot find its parent in this project', async () => {
   execute.mockResolvedValue({ rows: [] });

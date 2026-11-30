@@ -7,6 +7,8 @@ import { validateApiRole, validateHttpMethod } from "@/lib/services/api-auth";
 import { getProjectById, userCanAccessProject } from "@/lib/queries/projects";
 import { addChatMessage, getChatMessages, getChatPeople } from "@/lib/queries/projectChat";
 
+import { notifyProjectChat } from '@/lib/services/projectChatNotifications';
+
 type Params = { params: Promise<{ id: string }> };
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 const schema = z.object({ body: z.string().trim().min(1).max(4000), replyTo: z.number().int().positive().nullable().optional() });
@@ -42,5 +44,12 @@ export async function POST(request: NextRequest, ctx: Params) {
   const { body, replyTo } = input.data;
   const message = await addChatMessage(viewer.id, viewer.userId, body, replyTo ?? null);
   if (!message) return error("No se puede responder a ese mensaje en este proyecto", 400);
+  try {
+    await notifyProjectChat({ projectId: viewer.id, title: viewer.title, authorId: viewer.userId,
+      messageId: message.id, body, parentAuthorId: message.parent_author_id });
+  } catch {
+    // The message is already durable. Retrying the post would duplicate it.
+    return NextResponse.json({ id: message.id, warning: "Mensaje guardado, pero no se pudieron enviar todos los avisos por correo." }, { status: 201 });
+  }
   return NextResponse.json({ id: message.id }, { status: 201 });
 }
