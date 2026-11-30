@@ -5,6 +5,7 @@ import { get } from "@/lib/services/apiService";
 import { ProjectDetailType, UserRole } from "@/lib/definitions";
 import { ProjectHeader } from "./ProjectHeader";
 import { ProjectQuotesTab } from "./ProjectQuotesTab";
+import { ProjectChatTab } from "./ProjectChatTab";
 import { ProjectNotesEditor } from "./ProjectNotesEditor";
 import { ProjectCoManagersTab } from "./ProjectCoManagersTab";
 import { ProjectInfoTab } from "./ProjectInfoTab";
@@ -31,13 +32,13 @@ interface Props {
   projectId: number;
   userRole: UserRole;
   currentUserId?: number;
+  openChat?: boolean;
 }
 
-export function ProjectDetailClient({ projectId, userRole, currentUserId }: Props) {
+export function ProjectDetailClient({ projectId, userRole, currentUserId, openChat }: Props) {
   const canEdit = PROJECT_EDIT_ROLES.includes(userRole);
   const canViewFinancials = PROJECT_FINANCIALS_VIEW_ROLES.includes(userRole);
   const canEditSalePrice = PROJECT_SALE_PRICE_EDIT_ROLES.includes(userRole);
-  // Los colaboradores solo ven Tareas y Notas.
   const canViewInfo = userRole !== UserRole.COLABORADOR;
 
   const { data: project, isLoading, isError } = useQuery({
@@ -85,10 +86,11 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId }: Prop
 
       {canViewFinancials && <ProjectFinancialCards projectId={projectId} />}
 
-      <Tabs defaultValue="tasks">
+      <Tabs defaultValue={openChat ? "chat" : "tasks"}>
         <TabsList>
           <TabsTrigger value="tasks">Tareas</TabsTrigger>
           <TabsTrigger value="notes">Notas</TabsTrigger>
+          <TabsTrigger value="chat">Chat</TabsTrigger>
           {canViewFinancials && <TabsTrigger value="metrics">Métricas</TabsTrigger>}
           {canViewCosts && <TabsTrigger value="costs">Costos</TabsTrigger>}
           {canEdit && <TabsTrigger value="quotes">Cotizaciones</TabsTrigger>}
@@ -108,6 +110,8 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId }: Prop
             createdByName={project.created_by_name}
           />
         </TabsContent>
+
+        <TabsContent value="chat" className="mt-6"><ProjectChatTab key={projectId} projectId={projectId} /></TabsContent>
 
         <TabsContent value="notes" className="mt-6">
           <ProjectNotesEditor

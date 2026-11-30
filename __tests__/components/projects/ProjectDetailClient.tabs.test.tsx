@@ -46,6 +46,7 @@ describe("ProjectDetailClient tabs", () => {
       expect(tabNames()).toEqual([
         "Tareas",
         "Notas",
+        "Chat",
         "Métricas",
         "Costos",
         "Cotizaciones",
@@ -58,12 +59,12 @@ describe("ProjectDetailClient tabs", () => {
   // The project has no created_by, so the commercial is not its creator and gets no Costos tab.
   it("commercials do not get the Métricas tab", () => {
     renderAs(UserRole.COMERCIAL);
-    expect(tabNames()).toEqual(["Tareas", "Notas", "Cotizaciones", "Información", "Notificaciones"]);
+    expect(tabNames()).toEqual(["Tareas", "Notas", "Chat", "Cotizaciones", "Información", "Notificaciones"]);
   });
 
-  it("collaborators only get Tareas and Notas", () => {
+  it("collaborators get Tareas, Notas and Chat", () => {
     renderAs(UserRole.COLABORADOR);
-    expect(tabNames()).toEqual(["Tareas", "Notas"]);
+    expect(tabNames()).toEqual(["Tareas", "Notas", "Chat"]);
   });
 
   it("shows the metrics detail in the Métricas tab", async () => {

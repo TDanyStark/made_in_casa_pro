@@ -7,9 +7,10 @@ import { cookies } from "next/headers";
 
 type Props = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 };
 
-export default async function ProjectDetailPage({ params }: Props) {
+export default async function ProjectDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
   const projectId = parseInt(id);
 
@@ -44,6 +45,7 @@ export default async function ProjectDetailPage({ params }: Props) {
       <div className="mt-4">
         <ProjectDetailClient
           projectId={projectId}
+          openChat={(await searchParams)?.tab === "chat"}
           userRole={userRole}
           currentUserId={session?.id}
         />

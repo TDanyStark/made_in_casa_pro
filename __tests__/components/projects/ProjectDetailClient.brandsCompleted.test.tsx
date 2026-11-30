@@ -25,6 +25,7 @@ jest.mock("@/components/projects/ProjectMetricsTab", () => ({ ProjectMetricsTab:
 jest.mock("@/components/projects/ProjectCostsTab", () => ({ ProjectCostsTab: () => null }));
 jest.mock("@/components/projects/ProjectHeader", () => ({ ProjectHeader: () => null }));
 jest.mock("@/components/projects/ProjectQuotesTab", () => ({ ProjectQuotesTab: () => null }));
+jest.mock("@/components/projects/ProjectChatTab", () => ({ ProjectChatTab: () => null }));
 jest.mock("@/components/projects/ProjectNotesEditor", () => ({ ProjectNotesEditor: () => null }));
 jest.mock("@/components/projects/ProjectCoManagersTab", () => ({ ProjectCoManagersTab: () => null }));
 jest.mock("@/components/projects/ProjectInfoTab", () => ({ ProjectInfoTab: () => null }));

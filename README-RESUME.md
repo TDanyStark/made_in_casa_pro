@@ -1,5 +1,8 @@
 # Made in Casa Pro
 
+### Chat por proyecto
+En el detalle del proyecto, **Chat** guarda las actualizaciones con autor y fecha, sin modificar las notas. Puede participar quien tenga acceso al detalle; una invitación para cotizar no basta. Escribe `@` y selecciona por nombre o correo. **Responder** vincula el mensaje y avisa por correo al autor del original. Los enlaces del correo abren la pestaña Chat.
+
 Plataforma interna de gestión de proyectos de agencia: clientes (laboratorios),
 sus gerentes, marcas, proyectos y las tareas que los ejecutan, con cotización por
 colaborador, notificaciones por correo y auditoría de los cambios sensibles.
