@@ -18,7 +18,6 @@ export async function requireCollectionActor(
   }
 
   if (auth.userRole === UserRole.COLABORADOR) {
-    // Require positive evidence of external classification, not merely "not internal".
     if (!(await isExternalAccountCollaborator(session.id))) {
       return {
         response: NextResponse.json(

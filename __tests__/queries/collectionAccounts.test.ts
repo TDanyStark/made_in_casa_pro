@@ -93,7 +93,7 @@ it("S3: lists only unclaimed eligible tasks and rolls back an overlapping claim 
   for (const rule of [
     "pt.assigned_user_id = $1", "pt.status = 'completed'", "pt.completion_hourly_rate IS NULL",
     "LEFT JOIN task_quotes", "q.task_id = pt.id", "q.user_id = pt.assigned_user_id", "q.status = 'accepted'",
-    "u.rol_id", "u.is_active = 1", "u.is_internal = 0", "FROM collection_account_claims",
+    "u.rol_id", "u.is_active = 1", "COALESCE(u.is_internal, 0) = 0", "FROM collection_account_claims",
   ]) expect(sql).toContain(rule);
 
   // A concurrent winner can leave fewer RETURNING rows than requested.

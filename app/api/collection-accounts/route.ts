@@ -35,7 +35,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Parámetros de consulta inválidos" }, { status: 400 });
     }
 
-    if (auth.actor.role === UserRole.COLABORADOR) delete filters.data.ownerId;
+    if (auth.actor.role === UserRole.COLABORADOR && filters.data.ownerId !== undefined) {
+      return NextResponse.json({ error: "El filtro de colaborador es de uso interno" }, { status: 403 });
+    }
     const result = await listCollectionAccounts(auth.actor, filters.data);
     return NextResponse.json(result, { headers: privateHeaders });
   } catch (error) {

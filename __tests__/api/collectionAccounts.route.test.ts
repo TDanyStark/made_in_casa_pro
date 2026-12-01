@@ -77,7 +77,9 @@ it("S1/S3: returns the external owner's paginated history, available tasks and r
   const own = { ...inbox, availableTasks: [{ ...task, id: 5 }], recipients: [recipient] };
   list.mockResolvedValue(own);
 
-  const response = await read("?ownerId=99&page=2");
+  await expectJson(await read("?ownerId=99&page=2"), 403, { error: "El filtro de colaborador es de uso interno" });
+  expect(list).not.toHaveBeenCalled();
+  const response = await read("?page=2");
 
   await expectJson(response, 200, own);
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");

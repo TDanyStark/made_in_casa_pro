@@ -25,7 +25,7 @@ const idIsValid = (id: number) => Number.isInteger(id) && id > 0 && id <= 2_147_
 
 export async function isExternalAccountCollaborator(id: number): Promise<boolean> {
   const { rows } = await db.execute({
-    sql: "SELECT id FROM users WHERE id = $1 AND rol_id = $2 AND is_active = 1 AND is_internal = 0",
+    sql: "SELECT id FROM users WHERE id = $1 AND rol_id = $2 AND is_active = 1 AND COALESCE(is_internal, 0) = 0",
     args: [id, UserRole.COLABORADOR],
   });
   return rows.length > 0;
@@ -68,7 +68,7 @@ const availableTasksSql = `
   JOIN projects p ON p.id = pt.project_id
   LEFT JOIN task_quotes q ON q.task_id = pt.id AND q.user_id = pt.assigned_user_id AND q.status = 'accepted'
   WHERE pt.assigned_user_id = $1 AND ($2::integer[] IS NULL OR pt.id = ANY($2))
-    AND u.rol_id = ${UserRole.COLABORADOR} AND u.is_active = 1 AND u.is_internal = 0
+    AND u.rol_id = ${UserRole.COLABORADOR} AND u.is_active = 1 AND COALESCE(u.is_internal, 0) = 0
     AND pt.status = 'completed' AND pt.completion_hourly_rate IS NULL
     AND ${effectiveCost} >= 0 AND ${effectiveCost} < 'Infinity'::numeric
     AND NOT EXISTS (SELECT 1 FROM collection_account_claims c WHERE c.task_id = pt.id)
@@ -195,7 +195,7 @@ async function currentWriter(tx: DbTransaction, actor: AccountActor): Promise<Ac
   const result = await tx.execute({
     sql: `SELECT id, COALESCE(name, '') AS name FROM users
           WHERE id = $1 AND rol_id = $2 AND is_active = 1
-            AND (rol_id <> ${UserRole.COLABORADOR} OR is_internal = 0) FOR SHARE`,
+            AND (rol_id <> ${UserRole.COLABORADOR} OR COALESCE(is_internal, 0) = 0) FOR SHARE`,
     args: [actor.id, actor.role],
   });
   if (!result.rows[0]) throw denied();
