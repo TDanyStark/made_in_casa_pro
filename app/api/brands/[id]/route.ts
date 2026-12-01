@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBrandById, updateBrand } from "@/lib/queries/brands";
+import { deleteBrand } from "@/lib/queries/brandDeletion";
 import { revalidatePath } from "next/cache";
 import { validateApiRole, validateHttpMethod } from "@/lib/services/api-auth";
 import { domainErrorResponse } from "@/lib/services/api-errors";
-import { OPERATIONS_ROLES } from "@/lib/role-groups";
+import { DELETION_ROLES, OPERATIONS_ROLES } from "@/lib/role-groups";
 import { cookies } from "next/headers";
 import { decrypt } from "@/lib/session";
 
@@ -125,5 +126,35 @@ export async function PATCH(
       { error: "Error al actualizar la marca: " + error },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const method = validateHttpMethod(request, ["DELETE"]);
+  if (!method.isValidMethod) return method.response;
+
+  const auth = await validateApiRole(request, DELETION_ROLES);
+  if (!auth.isAuthorized) return auth.response;
+
+  const { id } = await params;
+  const brandId = Number(id);
+  if (!/^[1-9]\d*$/.test(id) || brandId > 2_147_483_647) {
+    return NextResponse.json({ error: "ID de marca inválido" }, { status: 400 });
+  }
+
+  try {
+    const clientId = await deleteBrand(brandId);
+    revalidatePath("/brands");
+    revalidatePath(`/brands/${brandId}`);
+    revalidatePath(`/clients/${clientId}`);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const domain = domainErrorResponse(error);
+    if (domain) return domain;
+    console.error("Error deleting brand:", error);
+    return NextResponse.json({ error: "Error al eliminar la marca" }, { status: 500 });
   }
 }
