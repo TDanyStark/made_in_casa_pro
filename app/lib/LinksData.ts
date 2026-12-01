@@ -1,5 +1,6 @@
 import { House, Folder, LayoutList, BookUser, LibraryBig, Users, Settings, CheckSquare, Receipt, MessageSquare } from 'lucide-react';
 import { LinksType, UserRole } from './definitions';
+import { COLLECTION_ROUTE, collectionRoles } from './collection-accounts';
 import { ADMIN_ONLY_ROLES, OPERATIONS_ROLES, PROJECT_CREATOR_ROLES, PROJECT_EDIT_ROLES, PROJECT_VIEW_ROLES } from './role-groups';
 
 export type NavSubLink = {
@@ -43,6 +44,12 @@ export const links: LinksType[] = [
     roles: PROJECT_VIEW_ROLES
   },
   {
+    name: 'Cuentas de cobro',
+    route: COLLECTION_ROUTE,
+    icon: Receipt,
+    roles: collectionRoles
+  },
+  {
     name: 'Mis Cotizaciones',
     route: '/my-quotes',
     icon: Receipt,
@@ -81,6 +88,7 @@ export const links: LinksType[] = [
 ];
 
 export const linksNotVisible: LinksType[] = [
+  { route: `${COLLECTION_ROUTE}/[id]`, roles: collectionRoles },
   {
     route: '/my-quotes',
     roles: [UserRole.COLABORADOR]

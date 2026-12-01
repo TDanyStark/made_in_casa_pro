@@ -378,6 +378,19 @@ desde el panel.
 |--------|----------|--------|
 | Cargar el panel | `GET /api/projects/[id]/tasks/[tid]/context` | Devuelve `drive_folder_url` (prefiere la carpeta de la versión y, si no hay, la del proyecto), `project_notes`, `version_notes`, `version_number` y `previous_tasks`. Misma regla de acceso que el historial de la tarea |
 
+## Cuentas de cobro
+
+En **Finanzas → Cuentas de cobro**, el colaborador externo selecciona sus tareas completadas pendientes de cobro, revisa el total en COP, escribe el concepto y elige un destinatario. Puede marcar todas las tareas, limpiar la selección o seleccionar un rango con Mayús. El selector ofrece primero los usuarios financieros. Al presentar la cuenta, el destinatario recibe un aviso en su bandeja de **Cuentas de cobro**; el envío no es una transferencia bancaria.
+
+El historial conserva el concepto, las tareas y sus importes tal como se presentaron. El número de cuenta abre una página propia con el estado, el detalle y los movimientos. Administración, Dirección y Finanzas pueden consultar las cuentas de todos los colaboradores y filtrar por colaborador y estado. El colaborador solo consulta sus propias cuentas.
+
+| Estado | Qué significa |
+| --- | --- |
+| En revisión | Se recibió la cuenta. Administración o Finanzas pueden aprobarla o devolverla completa. |
+| Anulada | La devolución exige un motivo, visible con su autor y fecha. No se edita la cuenta original: las tareas liberadas pueden incluirse en otra cuenta con un número nuevo. |
+| Aprobada | El cobro fue aceptado; aún no cuenta como pagado. |
+| Pagada | Administración o Finanzas registraron el pago de la cuenta aprobada. El total pagado por colaborador incluye solo estas cuentas. |
+
 ## Inversión y precio de venta del proyecto
 
 Detalle del proyecto:
@@ -627,6 +640,8 @@ falte, como `DATABASE_URL`. Con `NODE_ENV=production`, `db:migrate` usa
 `CONFIRM_PRODUCTION=1`.
 
 ### Migraciones
+
+Antes de habilitar **Cuentas de cobro**, aplica `031_collection_accounts.sql` con el runner del proyecto. Crea las tablas de cuentas, detalles históricos, movimientos y reservas de tareas sin modificar las tareas existentes.
 
 Antes de habilitar la bandeja **Chat**, aplica `030_project_chat_reads.sql` con el runner del proyecto. La migración registra qué mensajes ha leído cada usuario; no modifica los mensajes existentes. Sin un registro de lectura, los mensajes de otras personas aparecen como pendientes.
 

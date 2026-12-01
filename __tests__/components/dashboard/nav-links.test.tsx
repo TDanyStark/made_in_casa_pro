@@ -21,6 +21,23 @@ beforeEach(() => {
   jest.mocked(get).mockReset().mockResolvedValue({ ok: true, status: 200, data: { count: 3 } });
 });
 
+describe("Cuentas de cobro", () => {
+  it.each([UserRole.ADMIN, UserRole.DIRECTIVO, UserRole.FINANCIERO, UserRole.COLABORADOR])("shows accounts for eligible role %i", role => {
+    mockRole = role;
+    mountNavLinks();
+    expect(screen.getByRole("link", {name: "Cuentas de cobro"})).toHaveAttribute("href", "/collection-accounts");
+    expect(screen.getByText("Finanzas")).toBeVisible();
+    expect(screen.getByText("Operación")).toBeVisible();
+    if (role === UserRole.ADMIN) expect(screen.getByText("Administración")).toBeVisible();
+  });
+  it.each([[UserRole.COMERCIAL, false], [UserRole.COLABORADOR, true]] as const)("hides accounts for %i / internal %s", (role, internal) => {
+    mockRole = role;
+    mountNavLinks(internal);
+    expect(screen.queryByRole("link", {name: "Cuentas de cobro"})).not.toBeInTheDocument();
+    expect(screen.queryByText("Finanzas")).not.toBeInTheDocument();
+  });
+});
+
 describe("NavLinks — Mis Cotizaciones", () => {
   it("shows Mis Cotizaciones and its badge to an external collaborator", async () => {
     mountNavLinks();

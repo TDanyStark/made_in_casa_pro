@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +13,17 @@ import { chatInboxKey, getChatInboxCount } from "@/lib/services/chatInbox";
 import { cn } from "@/lib/utils";
 import { canAccessMyQuotes } from "@/lib/quotes-access";
 
+import { COLLECTION_ROUTE } from "@/lib/collection-accounts";
+import { UserRole } from "@/lib/definitions";
+
 const MY_QUOTES_ROUTE = "/my-quotes";
+const sections = ["", "Operación", "Finanzas", "Administración"] as const;
+function sectionFor(route: string) {
+  if (route === "/dashboard") return "";
+  if (route === MY_QUOTES_ROUTE || route === COLLECTION_ROUTE) return "Finanzas";
+  if (route === "/settings" || route === "/users") return "Administración";
+  return "Operación";
+}
 
 export default function NavLinks({ isInternalCollaborator = false }: { isInternalCollaborator?: boolean }) {
   const pathname = usePathname();
@@ -22,8 +32,9 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
   // "Mis Cotizaciones" is only for external collaborators.
   const isVisibleLink = useCallback(
     (link: (typeof links)[number]) =>
-      link.roles.includes(role) && (link.route !== MY_QUOTES_ROUTE || showMyQuotes),
-    [role, showMyQuotes],
+      link.roles.includes(role) && (link.route !== MY_QUOTES_ROUTE || showMyQuotes) &&
+      !(link.route === COLLECTION_ROUTE && role === UserRole.COLABORADOR && isInternalCollaborator),
+    [role, showMyQuotes, isInternalCollaborator],
   );
   const [openAccordionRoute, setOpenAccordionRoute] = useState<string | null>(null);
 
@@ -62,9 +73,12 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
 
   return (
     <>
-      {links
-        .filter(isVisibleLink) // Filtrar enlaces según el rol
-        .map((link) => {
+      {sections.map(section => {
+        const group = links.filter(link => isVisibleLink(link) && sectionFor(link.route) === section);
+        if (!group.length) return null;
+        return <Fragment key={section}>
+          {section && <p className="hidden md:block px-3 pt-3 text-xs font-semibold text-muted-foreground">{section}</p>}
+          {group.map((link) => {
           const LinkIcon = link.icon as React.FC<React.SVGProps<SVGSVGElement>>;
           const subLinks = navSubLinks[link.route] ?? [];
           const hasSubLinks = subLinks.length > 0;
@@ -175,7 +189,9 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
               )}
             </Link>
           );
-        })}
+          })}
+        </Fragment>;
+      })}
     </>
   );
 }
