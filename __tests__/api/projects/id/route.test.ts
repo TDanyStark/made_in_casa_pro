@@ -65,6 +65,15 @@ describe('PATCH /api/projects/[id]', () => {
     expect(mockUpdateProject).toHaveBeenCalledWith(10, { cc_user_ids: ids });
   });
 
+  it('rejects a noncanonical CC project ID before checking ownership or writing', async () => {
+    const req = new NextRequest('http://localhost/api/projects/00012', {
+      method: 'PATCH', body: JSON.stringify({cc_user_ids: [9]}),
+    });
+    expect((await callPatch(req, '00012')).status).toBe(400);
+    expect(getProjectDetail).not.toHaveBeenCalled();
+    expect(mockUpdateProject).not.toHaveBeenCalled();
+  });
+
   it('does not let another project editor redirect owner mail', async () => {
     jest.mocked(getProjectDetail).mockResolvedValue({created_by: 78} as never);
     const req = new NextRequest('http://localhost/api/projects/10', {

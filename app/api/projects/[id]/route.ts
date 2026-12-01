@@ -138,10 +138,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       );
     }
     const data = { ...validation.data };
+    const projectId = parseInt(id, 10);
     if (data.cc_user_ids !== undefined) {
+      if (!/^[1-9]\d*$/.test(id) || projectId > 2_147_483_647) {
+        return NextResponse.json({ error: "ID de proyecto inválido" }, { status: 400 });
+      }
       const cookie = (await cookies()).get("session")?.value;
       const session = cookie ? await decrypt(cookie) : null;
-      const project = await getProjectDetail(Number(id));
+      const project = await getProjectDetail(projectId);
       if (!project) return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
       if (!hasAnyRole(roleValidation.userRole, PROJECT_CREATOR_ROLES) || !session?.id || project.created_by !== Number(session.id)) {
         return NextResponse.json({ error: "Solo el dueño del proyecto puede configurar las copias" }, { status: 403 });
@@ -164,7 +168,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       }
     }
 
-    const updated = await updateProject(parseInt(id), data);
+    const updated = await updateProject(projectId, data);
     if (!updated) return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
     return NextResponse.json(updated);
   } catch (error) {
