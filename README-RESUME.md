@@ -3,6 +3,8 @@
 ### Chat por proyecto
 En el detalle del proyecto, **Chat** guarda las actualizaciones con autor y fecha, sin modificar las notas. Puede participar quien tenga acceso al detalle; una invitación para cotizar no basta. Escribe `@` y selecciona por nombre o correo. **Responder** vincula el mensaje y avisa por correo al autor del original. Los enlaces del correo abren la pestaña Chat. El historial muestra los diez mensajes más recientes, con los propios a la derecha y separadores por día. Mientras el chat está abierto y visible se actualiza cada 30 segundos. **Recargar chat** permite actualizarlo antes sin perder el borrador.
 
+El enlace **Chat** del menú lateral abre **Conversaciones**. **Sin leer** muestra una fila por proyecto con el mensaje pendiente más reciente, su autor y el número de mensajes que te faltan por leer. **Todos** incluye también conversaciones al día. El contador lateral suma mensajes, no proyectos. Abrir la bandeja no marca nada: al abrir el chat del proyecto se actualiza únicamente tu lectura para los mensajes cargados. Tus propios mensajes no generan pendientes y los permisos son los mismos que en el detalle del proyecto. Un mensaje leído no implica que se haya respondido.
+
 Los avisos pendientes se revisan también cada 15 minutos con GitHub Actions, sin necesidad de abrir el chat. El trabajo de producción usa una identidad temporal de GitHub (OIDC), sin contraseña compartida. No reenvía avisos marcados como enviados y solo contacta a usuarios que aún pueden abrir el proyecto. Si el proveedor aceptó un correo pero no confirmó la entrega antes de una interrupción, el reintento puede duplicarlo.
 
 Plataforma interna de gestión de proyectos de agencia: clientes (laboratorios),
@@ -625,6 +627,8 @@ falte, como `DATABASE_URL`. Con `NODE_ENV=production`, `db:migrate` usa
 `CONFIRM_PRODUCTION=1`.
 
 ### Migraciones
+
+Antes de habilitar la bandeja **Chat**, aplica `030_project_chat_reads.sql` con el runner del proyecto. La migración registra qué mensajes ha leído cada usuario; no modifica los mensajes existentes. Sin un registro de lectura, los mensajes de otras personas aparecen como pendientes.
 
 `npm run db:migrate` ejecuta `db/migrate.ts`. Carga `.env.local` y `.env`
 (ver arriba), crea la tabla de control `_migrations`, lee `db/migrations/*.sql` en
