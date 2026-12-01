@@ -13,7 +13,7 @@ S8. «En el prototipo interactivo de Gentle Shell»; «esto no deberia ser un po
 
 ## Tasks
 T1 [S1–S8] Tablero autónomo de ambos perfiles y recorrido completo — worker — completado (`047d79f`)
-T2 [S1–S8] Integrar en el canvas y probar el recorrido — inline — en verificación
+T2 [S1–S8] Integrar en el canvas y probar el recorrido — inline — completado (`2518fc7`)
 
 ## Log
 L1. Mira, es súper, pero súper importante que el colaborador externo pueda ver todo el historial de las cuentas de cobro que ha presentado y el estado de cada una. Deben tener estados, ¿no? Por ejemplo, pagada o en revisión, y el financiero debe actualizarlos cuando corresponda.
@@ -35,3 +35,5 @@ L2. «En el prototipo interactivo de Gentle Shell»; «Yo creo que debe devolver
 L3. «esto no deberia ser un popup, deberia ser una pagina pues tendra varios detalles, como el estado de la cuenta de cobro etc, si uan cuenta de cobro se devuelve esa queda anulada y se tendria que crear otra, si se anula debe aparecer en algun lado el porque se devolvio» (captura de Mis cuentas de cobro). Sustituye la edición y el reenvío de la misma cuenta indicados en L2.
 
 L4. `design/cuentas-cobro-flujo/01-flujo.html` y su manifiesto: tablero único, autocontenido para compartir la cuenta entre perfiles simulados. Corte `047d79f`: 788 líneas con documentación; un único recorrido indivisible. 6/6 escenarios DOM pasaron, con 1/6 antes del ajuste de anulación.
+
+L5. Comprobación en el canvas a 1440 y 390 px: el primer intento no confirmó la anulación porque el canvas no permite envíos de formulario. Se corrigieron las dos acciones locales sin modificar el sandbox. En ambos tamaños se verificaron motivo obligatorio, página de detalle, filtros, cuenta nueva CC-0019 pagada y CC-0018 anulada e intacta. Impeccable: cero hallazgos tras ajustar la etiqueta de demo y el espacio de las tablas. No se modificó la aplicación.
