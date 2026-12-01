@@ -1,33 +1,37 @@
+import { z } from "zod";
 import { db } from "../db";
 import type { DbTransaction } from "../db/types";
 import { DomainError } from "../errors";
 import { PROJECT_CREATOR_ROLES } from "../role-groups";
 
-// A single mailbox, never a list or a display-name/header supplied by the client.
-const eligible = `u.is_active = 1 AND u.rol_id = ANY($1::int[])
-  AND u.email ~ '^[[:alnum:]_%+.-]+@[[:alnum:].-]+[.][[:alpha:]]+$'`;
+const eligible = "u.is_active = 1 AND u.rol_id = ANY($1::int[])";
+const mailbox = z.string().email();
 
 export async function getProjectCcOptions() {
   const { rows } = await db.execute({
-    sql: `SELECT u.id, u.name FROM users u WHERE ${eligible} ORDER BY u.name, u.id`,
+    sql: `SELECT u.id, u.name, u.email FROM users u WHERE ${eligible} ORDER BY u.name, u.id`,
     args: [PROJECT_CREATOR_ROLES],
   });
-  return rows;
+  return rows.filter(row => mailbox.safeParse(row.email).success).map(({ id, name }) => ({ id, name }));
 }
 
 export async function replaceProjectCc(tx: DbTransaction, projectId: number, ids: number[]) {
-  await tx.execute({ sql: "DELETE FROM project_notification_cc WHERE project_id = $1", args: [projectId] });
-  if (!ids.length) return;
   const unique = [...new Set(ids)];
-  const { rows } = await tx.execute({
-    sql: `INSERT INTO project_notification_cc (project_id, user_id)
-          SELECT p.id, u.id FROM projects p JOIN users u ON u.id <> p.created_by
-          WHERE p.id = $2 AND u.id = ANY($3::int[]) AND ${eligible} RETURNING user_id`,
-    args: [PROJECT_CREATOR_ROLES, projectId, unique],
-  });
-  if (rows.length !== unique.length) {
-    throw new DomainError("INVALID_PROJECT_CC", "Selecciona otros usuarios activos con correo de comercial, directivo o administrador.");
+  if (unique.length) {
+    const { rows } = await tx.execute({
+      sql: `SELECT u.email FROM projects p JOIN users u ON u.id <> p.created_by
+            WHERE p.id = $2 AND u.id = ANY($3::int[]) AND ${eligible} ORDER BY u.id FOR SHARE OF u`,
+      args: [PROJECT_CREATOR_ROLES, projectId, unique],
+    });
+    if (rows.length !== unique.length || rows.some(row => !mailbox.safeParse(row.email).success)) {
+      throw new DomainError("INVALID_PROJECT_CC", "Selecciona otros usuarios activos con correo de comercial, directivo o administrador.");
+    }
   }
+  await tx.execute({ sql: "DELETE FROM project_notification_cc WHERE project_id = $1", args: [projectId] });
+  if (unique.length) await tx.execute({
+    sql: "INSERT INTO project_notification_cc (project_id, user_id) SELECT $1, unnest($2::int[])",
+    args: [projectId, unique],
+  });
 }
 
 export async function getProjectOwnerCcEmails(projectId: number, recipientUserId: number, to: string) {
@@ -40,5 +44,8 @@ export async function getProjectOwnerCcEmails(projectId: number, recipientUserId
           AND lower(u.email) <> lower($4) AND ${eligible} ORDER BY email`,
     args: [PROJECT_CREATOR_ROLES, projectId, recipientUserId, to],
   });
-  return rows.map(row => String(row.email));
+  return rows.flatMap(row => {
+    const parsed = mailbox.safeParse(row.email);
+    return parsed.success ? [parsed.data] : [];
+  });
 }

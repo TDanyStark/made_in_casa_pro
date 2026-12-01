@@ -15,7 +15,7 @@ beforeEach(() => jest.clearAllMocks());
 
 it("lists names and IDs for the three project creator roles", async () => {
   jest.mocked(validateApiRole).mockResolvedValue({isAuthorized:true, userRole:UserRole.COMERCIAL} as never);
-  jest.mocked(db.execute).mockResolvedValue({rows:[{id:8,name:"Sara"}]} as never);
+  jest.mocked(db.execute).mockResolvedValue({rows:[{id:8,name:"Sara",email:"eva.o'neil@example.com"}, {id:9,name:"Invalid",email:"not an address"}]} as never);
   const response = await GET(request);
   expect(response?.status).toBe(200);
   expect(await response?.json()).toEqual({data:[{id:8,name:"Sara"}]});

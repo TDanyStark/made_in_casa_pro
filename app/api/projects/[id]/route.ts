@@ -138,7 +138,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       );
     }
     const data = { ...validation.data };
-    const projectId = parseInt(id, 10);
+    const projectId = parseInt(id);
     if (data.cc_user_ids !== undefined) {
       if (!/^[1-9]\d*$/.test(id) || projectId > 2_147_483_647) {
         return NextResponse.json({ error: "ID de proyecto inválido" }, { status: 400 });
