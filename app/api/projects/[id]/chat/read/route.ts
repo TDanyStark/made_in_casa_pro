@@ -10,7 +10,7 @@ import { decrypt } from "@/lib/session";
 type Params = { params: Promise<{ id: string }> };
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 const chatId = z.number().int().positive().max(2_147_483_647);
-const readReceipt = z.object({ throughMessageId: chatId });
+const readReceipt = z.object({ messageIds: z.array(chatId).nonempty() });
 
 export async function POST(request: NextRequest, { params }: Params) {
   const method = validateHttpMethod(request, ["POST"]);
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     const receipt = readReceipt.safeParse(await request.json().catch(() => null));
     if (!receipt.success) return error("Mensaje no válido", 400);
     if (!await getProjectById(project.data)) return error("Proyecto no encontrado", 404);
-    if (!await markProjectChatRead(project.data, session.id, receipt.data.throughMessageId)) {
+    if (!await markProjectChatRead(project.data, session.id, receipt.data.messageIds)) {
       return error("El mensaje no pertenece a este proyecto", 400);
     }
 

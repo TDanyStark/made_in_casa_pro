@@ -51,7 +51,7 @@ it.each(["unread", "all"] as const)("applies %s filtering and selects one ordere
   expect(sql).toMatch(/ORDER BY created_at DESC, id DESC$/);
 });
 
-it("counts other authors' messages above the read cursor, scoped independently by viewer and project", async () => {
+it("counts other authors' messages without a receipt, scoped independently by viewer and project", async () => {
   execute.mockResolvedValueOnce({ rows: [{ count: "3" }] }).mockResolvedValueOnce({ rows: [{ count: "1" }] });
 
   await expect(getChatInboxCount(21, UserRole.COMERCIAL)).resolves.toBe(3);
@@ -60,27 +60,56 @@ it("counts other authors' messages above the read cursor, scoped independently b
   expect(execute).toHaveBeenCalledTimes(2);
   for (const [query] of execute.mock.calls) {
     const sql = (query as { sql: string }).sql.replace(/\s+/g, " ");
-    expect(sql).toContain("LEFT JOIN project_chat_reads r ON r.project_id = p.id AND r.user_id = $1");
-    expect(sql).toContain("m.author_id IS DISTINCT FROM $1 AND m.id > COALESCE(r.last_read_message_id, 0)");
+    expect(sql).toContain("LEFT JOIN project_chat_reads r ON r.message_id = m.id AND r.user_id = $1");
+    expect(sql).toContain("m.author_id IS DISTINCT FROM $1 AND r.message_id IS NULL");
   }
   expect(execute).toHaveBeenNthCalledWith(1, expect.objectContaining({ args: expect.arrayContaining([21]) }));
   expect(execute).toHaveBeenNthCalledWith(2, expect.objectContaining({ args: expect.arrayContaining([22]) }));
 });
 
-it("verifies project membership and upserts one monotonic cursor atomically", async () => {
-  execute.mockResolvedValue({ rows: [{ last_read_message_id: 44 }] });
-  await expect(markProjectChatRead(3, 21, 44)).resolves.toBe(true);
+it("does not mask a late lower-ID message after acknowledging only the higher ID the viewer loaded", async () => {
+  execute.mockResolvedValueOnce({ rows: [{ valid: true }] });
+  await expect(markProjectChatRead(3, 21, [7])).resolves.toBe(true);
+  expect(statement().args).toEqual([3, 21, [7]]);
 
-  const { sql, args } = statement();
-  expect(args).toEqual([3, 21, 44]);
-  expect(sql).toContain("INSERT INTO project_chat_reads (project_id, user_id, last_read_message_id)");
-  expect(sql).toContain("SELECT m.project_id, $2, m.id FROM project_chat_messages m WHERE m.project_id = $1 AND m.id = $3");
-  expect(sql).toContain("ON CONFLICT (project_id, user_id)");
-  expect(sql).toContain("GREATEST(project_chat_reads.last_read_message_id, EXCLUDED.last_read_message_id)");
+  // Message 6 becomes visible after 7 was acknowledged. Neither inbox read may use an ID range.
+  execute.mockClear();
+  execute.mockResolvedValueOnce({ rows: [{ count: "1" }] });
+  await expect(getChatInboxCount(21, UserRole.COLABORADOR)).resolves.toBe(1);
+  expect(statement().sql).toContain("r.message_id = m.id AND r.user_id = $1");
+  expect(statement().sql).not.toMatch(/m\.id\s*[<>]/);
+
+  const createdAt = new Date("2026-01-02T03:04:05.000Z");
+  execute.mockClear();
+  execute.mockResolvedValueOnce({ rows: [{
+    project_id: 3, project_title: "Campaña", author_name: "Ana",
+    body: "Mensaje 6", created_at: createdAt, unread_count: "1",
+  }] });
+  await expect(getChatInboxConversations(21, UserRole.COLABORADOR, "unread")).resolves.toEqual([{
+    projectId: 3, projectTitle: "Campaña", authorName: "Ana",
+    body: "Mensaje 6", createdAt: createdAt.toISOString(), unreadCount: 1,
+  }]);
+  expect(statement().sql).toContain("r.message_id = m.id AND r.user_id = $1");
+  expect(statement().sql).toContain("m.author_id IS DISTINCT FROM $1 AND r.message_id IS NULL");
+  expect(statement().sql).not.toMatch(/m\.id\s*[<>]/);
 });
 
-it("does not report success when no message was verified in the given project", async () => {
-  execute.mockResolvedValue({ rows: [] });
-  await expect(markProjectChatRead(3, 21, 99)).resolves.toBe(false);
-  expect(execute).toHaveBeenCalledTimes(1);
+it("verifies the entire deduplicated array before atomically inserting idempotent receipts for other authors", async () => {
+  execute.mockResolvedValue({ rows: [{ valid: true }] });
+  await expect(markProjectChatRead(3, 21, [44, 47, 44])).resolves.toBe(true);
+
+  const { sql, args } = statement();
+  expect(args).toEqual([3, 21, [44, 47]]);
+  expect(sql).toContain("SELECT id, author_id FROM project_chat_messages WHERE project_id = $1 AND id = ANY($3::integer[])");
+  expect(sql).toContain("COUNT(*) = cardinality($3::integer[]) AS valid FROM verified");
+  expect(sql).toContain("INSERT INTO project_chat_reads (message_id, user_id)");
+  expect(sql).toContain("WHERE (SELECT valid FROM validation) AND author_id IS DISTINCT FROM $2");
+  expect(sql).toContain("ON CONFLICT (message_id, user_id) DO NOTHING");
+  expect(sql).toMatch(/SELECT valid FROM validation$/);
+});
+
+it("reports failure for a batch with any missing or wrong-project ID", async () => {
+  execute.mockResolvedValue({ rows: [{ valid: false }] });
+  await expect(markProjectChatRead(3, 21, [44, 99])).resolves.toBe(false);
+  expect(statement().args).toEqual([3, 21, [44, 99]]);
 });

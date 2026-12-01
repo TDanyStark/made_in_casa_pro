@@ -24,7 +24,7 @@ type ConversationRow = {
 const VISIBLE_CHAT_MESSAGES = `
   FROM projects p
   JOIN project_chat_messages m ON m.project_id = p.id
-  LEFT JOIN project_chat_reads r ON r.project_id = p.id AND r.user_id = $1
+  LEFT JOIN project_chat_reads r ON r.message_id = m.id AND r.user_id = $1
   WHERE (
     $2 = ANY($3::integer[])
     OR ($2 = $4 AND p.created_by = $1)
@@ -34,7 +34,7 @@ const VISIBLE_CHAT_MESSAGES = `
   )
 `;
 
-const IS_UNREAD = "m.author_id IS DISTINCT FROM $1 AND m.id > COALESCE(r.last_read_message_id, 0)";
+const IS_UNREAD = "m.author_id IS DISTINCT FROM $1 AND r.message_id IS NULL";
 const visibilityArgs = (userId: number, role: UserRole) =>
   [userId, role, LEADERSHIP_ROLES, UserRole.COMERCIAL, UserRole.COLABORADOR];
 
@@ -79,15 +79,23 @@ export async function getChatInboxCount(userId: number, role: UserRole): Promise
   return Number(rows[0]?.count ?? 0);
 }
 
-export async function markProjectChatRead(projectId: number, userId: number, throughMessageId: number): Promise<boolean> {
+export async function markProjectChatRead(projectId: number, userId: number, messageIds: number[]): Promise<boolean> {
   const { rows } = await db.execute({
-    sql: `INSERT INTO project_chat_reads (project_id, user_id, last_read_message_id)
-          SELECT m.project_id, $2, m.id FROM project_chat_messages m
-          WHERE m.project_id = $1 AND m.id = $3
-          ON CONFLICT (project_id, user_id) DO UPDATE
-          SET last_read_message_id = GREATEST(project_chat_reads.last_read_message_id, EXCLUDED.last_read_message_id)
-          RETURNING last_read_message_id`,
-    args: [projectId, userId, throughMessageId],
+    sql: `WITH verified AS (
+            SELECT id, author_id FROM project_chat_messages
+            WHERE project_id = $1 AND id = ANY($3::integer[])
+          ), validation AS (
+            SELECT COUNT(*) > 0 AND COUNT(*) = cardinality($3::integer[]) AS valid
+            FROM verified
+          ), inserted AS (
+            INSERT INTO project_chat_reads (message_id, user_id)
+            SELECT id, $2::integer FROM verified
+            WHERE (SELECT valid FROM validation) AND author_id IS DISTINCT FROM $2
+            ORDER BY id
+            ON CONFLICT (message_id, user_id) DO NOTHING
+          )
+          SELECT valid FROM validation`,
+    args: [projectId, userId, [...new Set(messageIds)]],
   });
-  return rows.length > 0;
+  return rows[0]?.valid === true;
 }
