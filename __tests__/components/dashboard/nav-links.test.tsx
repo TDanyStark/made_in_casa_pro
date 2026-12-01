@@ -1,4 +1,5 @@
 import React from "react";
+import userEvent from "@testing-library/user-event";
 import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import NavLinks from "@/components/dashboard/nav-links";
@@ -19,6 +20,35 @@ function mountNavLinks(isInternalCollaborator = false) {
 beforeEach(() => {
   mockRole = UserRole.COLABORADOR;
   jest.mocked(get).mockReset().mockResolvedValue({ ok: true, status: 200, data: { count: 3 } });
+});
+
+it("collapses categories independently and restores the open Clientes submenu", async () => {
+  mockRole = UserRole.ADMIN;
+  const user = userEvent.setup();
+  mountNavLinks();
+  const group = (name: string) => screen.getByRole("button", { name });
+  const link = (name: string) => screen.queryByRole("link", { name });
+  for (const name of ["Operación", "Finanzas", "Administración"]) {
+    expect(group(name)).toHaveAttribute("aria-expanded", "true");
+  }
+  await user.click(group("Expandir Clientes"));
+  expect(link("Marcas")).toBeVisible();
+  await user.click(group("Operación"));
+  expect(group("Operación")).toHaveAttribute("aria-expanded", "false");
+  expect(link("Marcas")).not.toBeInTheDocument();
+  expect(link("Proyectos")).not.toBeInTheDocument();
+  expect(link("Cuentas de cobro")).toBeVisible();
+  await user.click(group("Finanzas"));
+  expect(link("Cuentas de cobro")).not.toBeInTheDocument();
+  expect(link("Usuarios")).toBeVisible();
+  await user.click(group("Administración"));
+  expect(link("Usuarios")).not.toBeInTheDocument();
+  expect(link("Inicio")).toBeVisible();
+  group("Operación").focus();
+  await user.keyboard("{Enter}");
+  expect(link("Marcas")).toBeVisible();
+  expect(group("Finanzas")).toHaveAttribute("aria-expanded", "false");
+  expect(group("Administración")).toHaveAttribute("aria-expanded", "false");
 });
 
 describe("Cuentas de cobro", () => {

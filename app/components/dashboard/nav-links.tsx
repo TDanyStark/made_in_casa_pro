@@ -36,6 +36,7 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
       !(link.route === COLLECTION_ROUTE && role === UserRole.COLABORADOR && isInternalCollaborator),
     [role, showMyQuotes, isInternalCollaborator],
   );
+  const [collapsedSections, setCollapsedSections] = useState<string[]>([]);
   const [openAccordionRoute, setOpenAccordionRoute] = useState<string | null>(null);
 
   // Fetch pending quote invitations count — only for external collaborators
@@ -76,9 +77,22 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
       {sections.map(section => {
         const group = links.filter(link => isVisibleLink(link) && sectionFor(link.route) === section);
         if (!group.length) return null;
+        const expanded = !collapsedSections.includes(section);
         return <Fragment key={section}>
-          {section && <p className="hidden md:block px-3 pt-3 text-xs font-semibold text-muted-foreground">{section}</p>}
-          {group.map((link) => {
+          {section && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setCollapsedSections(current => current.includes(section)
+                ? current.filter(name => name !== section)
+                : [...current, section])}
+              className="flex shrink-0 items-center justify-between gap-2 rounded-md px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring md:w-full"
+            >
+              {section}
+              <ChevronDown aria-hidden="true" className={cn("size-4", !expanded && "-rotate-90")} />
+            </button>
+          )}
+          {expanded && group.map((link) => {
           const LinkIcon = link.icon as React.FC<React.SVGProps<SVGSVGElement>>;
           const subLinks = navSubLinks[link.route] ?? [];
           const hasSubLinks = subLinks.length > 0;
