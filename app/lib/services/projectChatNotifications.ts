@@ -1,3 +1,4 @@
+import { db } from '@/lib/db';
 import type { DbTransaction } from '@/lib/db/types';
 import { getChatPeople, type ChatPerson } from '@/lib/queries/projectChat';
 import { createNotificationEvent } from '@/lib/queries/notificationEvents';
@@ -17,7 +18,9 @@ function mentionedPeople(body: string, people: ChatPerson[]) {
   if (!aliases.size) return ids;
   const alternatives = [...aliases.keys()].sort((a, b) => b.length - a.length)
     .map(alias => alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  const pattern = new RegExp(`(?:^|[\\s¿¡,;:()«“])@(${alternatives})(?![\\p{L}\\p{N}_@+-]|\\.[\\p{L}\\p{N}])`, 'giu');
+  // Consume an entire address, even an unknown one, before considering name aliases.
+  const address = String.raw`[^\s@(),;:"<>]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`;
+  const pattern = new RegExp(`(?:^|[\\s¿¡,;:()«“"\'])@(${address}|${alternatives})(?![\\p{L}\\p{N}_@+-]|\\.[\\p{L}\\p{N}])`, 'giu');
   for (const match of body.matchAll(pattern)) {
     const id = aliases.get(match[1].toLowerCase());
     if (id) ids.add(id);
@@ -34,11 +37,33 @@ export async function notifyProjectChat(input: { projectId: number; title: strin
   for (const person of recipients) {
     const reply = person.id === input.parentAuthorId;
     const event = await createNotificationEvent({ event_type: reply ? 'project.chat.reply' : 'project.chat.mention', project_id: input.projectId, actor_user_id: input.authorId, metadata: { message_id: input.messageId, recipient_user_id: person.id } }, tx);
-    const subject = `${reply ? 'Te respondieron' : 'Te mencionaron'} en el chat de ${input.title.replace(/[\r\n]+/g, ' ')}`;
-    const href = `${appUrl()}/projects/${input.projectId}?tab=chat`;
-    sends.push(() => sendEmail({ eventId: event.id, projectId: input.projectId, recipientUserId: person.id, senderUserId: input.authorId,
-      message: { to: { name: person.name, email: person.email }, subject,
-        text: `${subject}.\n${href}`, html: paragraph(escapeHtml(subject)) + primaryButton('Abrir chat', escapeHtml(href)) } }));
+    sends.push(() => sendChatNotice(event.id, input.projectId, input.title, input.authorId, person, reply));
   }
-  return async () => { await Promise.all(sends.map(send => send())); };
+  return async () => { await Promise.allSettled(sends.map(send => send())); };
+}
+
+function sendChatNotice(eventId: number, projectId: number, title: string, senderUserId: number | null, person: ChatPerson, reply: boolean) {
+  const subject = `${reply ? 'Te respondieron' : 'Te mencionaron'} en el chat de ${title.replace(/[\r\n]+/g, ' ')}`;
+  const href = `${appUrl()}/projects/${projectId}?tab=chat`;
+  return sendEmail({ eventId, projectId, senderUserId, recipientUserId: person.id,
+    message: { to: { name: person.name, email: person.email }, subject,
+      text: `${subject}.\n${href}`, html: paragraph(escapeHtml(subject)) + primaryButton('Abrir chat', escapeHtml(href)) } });
+}
+
+// The existing chat poll also consumes committed events missed by a terminated
+// POST process. sendEmail claims each event/recipient before transport.
+export async function replayProjectChat(projectId: number, title: string, people: ChatPerson[]) {
+  const { rows } = await db.execute({
+    sql: `SELECT e.id, e.event_type, e.actor_user_id, (e.metadata->>'recipient_user_id')::integer AS recipient_id
+          FROM notification_events e WHERE e.project_id = $1
+          AND e.event_type IN ('project.chat.reply', 'project.chat.mention')
+          AND NOT EXISTS (SELECT 1 FROM notification_deliveries d WHERE d.event_id = e.id)
+          ORDER BY e.id`,
+    args: [projectId],
+  });
+  const eligible = new Map(people.map(p => [p.id, p]));
+  await Promise.allSettled(rows.map(async row => {
+    const person = eligible.get(Number(row.recipient_id));
+    if (person) await sendChatNotice(Number(row.id), projectId, title, row.actor_user_id == null ? null : Number(row.actor_user_id), person, row.event_type === 'project.chat.reply');
+  }));
 }

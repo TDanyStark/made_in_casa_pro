@@ -8,7 +8,7 @@ import { validateApiRole, validateHttpMethod } from "@/lib/services/api-auth";
 import { getProjectById, userCanAccessProject } from "@/lib/queries/projects";
 import { addChatMessage, getChatMessages, getChatPeople } from "@/lib/queries/projectChat";
 
-import { notifyProjectChat } from '@/lib/services/projectChatNotifications';
+import { notifyProjectChat, replayProjectChat } from '@/lib/services/projectChatNotifications';
 
 type Params = { params: Promise<{ id: string }> };
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
@@ -34,6 +34,7 @@ export async function GET(request: NextRequest, ctx: Params) {
   const viewer = await access(request, ctx, "GET");
   if (viewer.response) return viewer.response;
   const [messages, people] = await Promise.all([getChatMessages(viewer.id), getChatPeople(viewer.id)]);
+  after(() => replayProjectChat(viewer.id, viewer.title, people));
   return NextResponse.json({ messages, people });
 }
 

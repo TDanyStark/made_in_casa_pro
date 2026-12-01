@@ -1,7 +1,9 @@
 jest.mock('@/lib/queries/projectChat', () => ({ getChatPeople: jest.fn() }));
 jest.mock('@/lib/queries/notificationEvents', () => ({ createNotificationEvent: jest.fn(async () => ({ id: 1 })) }));
 jest.mock('@/lib/services/email/emailService', () => ({ sendEmail: jest.fn(async () => ({})) }));
-import { notifyProjectChat as prepare } from '@/lib/services/projectChatNotifications';
+jest.mock('@/lib/db', () => ({ db: { execute: jest.fn() } }));
+import { db } from '@/lib/db';
+import { replayProjectChat, notifyProjectChat as prepare } from '@/lib/services/projectChatNotifications';
 import { sendEmail } from '@/lib/services/email/emailService';
 import { getChatPeople } from '@/lib/queries/projectChat';
 const tx = { execute: jest.fn() };
@@ -33,6 +35,18 @@ it('resolves a unique email even when another participant uses it as a name', as
   await notifyProjectChat({ ...notice, body: '@ana@example.org' });
   expect(sendEmail).toHaveBeenCalledTimes(1);
   expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: ana.id }));
+});
+it('recognizes quoted names without matching name prefixes of unknown addresses', async () => {
+  (getChatPeople as jest.Mock).mockResolvedValue([ana, { ...luis, name: 'Ana' }]);
+  await notifyProjectChat({ ...notice, body: '"@Ana López", ¿lo revisas? @ana=ventas@example.org' });
+  expect(sendEmail).toHaveBeenCalledTimes(1);
+  expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: ana.id }));
+});
+it('recovers a committed notice on a later chat read without reposting', async () => {
+  (db.execute as jest.Mock).mockResolvedValueOnce({ rows: [{ id: 38, recipient_id: ana.id, actor_user_id: 10, event_type: 'project.chat.reply' }] });
+  await replayProjectChat(2, 'Campaña', [ana]);
+  expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ eventId: 38, recipientUserId: ana.id }));
+  expect(db.execute).toHaveBeenCalledWith(expect.objectContaining({ sql: expect.stringContaining('NOT EXISTS'), args: [2] }));
 });
 it('does not match a name inside an address or an ambiguous name', async () => {
   (getChatPeople as jest.Mock).mockResolvedValue([ana, luis, { ...ana, id: 14, email: 'ana2@example.org' }]);

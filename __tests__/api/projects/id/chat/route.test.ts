@@ -1,4 +1,5 @@
 /** @jest-environment node */
+jest.mock('next/server', () => ({ ...jest.requireActual('next/server'), after: jest.fn() }));
 jest.mock('@/lib/services/api-auth', () => ({ validateApiRole: async () => ({ isAuthorized: true, userRole: 4 }), validateHttpMethod: () => ({ isValidMethod: true }) }));
 jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'token' }) }) }));
 jest.mock('@/lib/session', () => ({ decrypt: async () => ({ id: 21 }) }));
