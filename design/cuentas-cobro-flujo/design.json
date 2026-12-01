@@ -1,0 +1,14 @@
+{
+  "title": "Cuentas de cobro · Historial y revisión",
+  "brief": "Recorre una misma cuenta desde la entrega de tareas hasta el registro de pago. Cambia de perfil dentro del tablero para consultar el aviso, ver el detalle, anular la cuenta con un motivo, crear otra o aprobar una cuenta en revisión. Datos de ejemplo; no se realizan pagos ni se envían mensajes reales.",
+  "feature": "odd/tasks/cuentas-cobro-flujo.md",
+  "artboards": [
+    {
+      "file": "01-flujo.html",
+      "title": "Del envío al pago · Vista por perfil",
+      "tradeoff": "Los perfiles comparten una sesión de demostración para poder probar las devoluciones y el historial; al recargar el tablero se restablecen los ejemplos.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
