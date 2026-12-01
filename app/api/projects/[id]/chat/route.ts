@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { db } from '@/lib/db';
+import { after, NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { decrypt } from "@/lib/session";
@@ -42,14 +43,21 @@ export async function POST(request: NextRequest, ctx: Params) {
   const input = schema.safeParse(await request.json().catch(() => null));
   if (!input.success) return error("Escribe un mensaje de hasta 4000 caracteres y selecciona una respuesta válida", 400);
   const { body, replyTo } = input.data;
-  const message = await addChatMessage(viewer.id, viewer.userId, body, replyTo ?? null);
-  if (!message) return error("No se puede responder a ese mensaje en este proyecto", 400);
+  const tx = await db.transaction('write');
+  let message, deliver;
   try {
-    await notifyProjectChat({ projectId: viewer.id, title: viewer.title, authorId: viewer.userId,
-      messageId: message.id, body, parentAuthorId: message.parent_author_id });
+    message = await addChatMessage(viewer.id, viewer.userId, body, replyTo ?? null, tx);
+    if (!message) {
+      await tx.rollback();
+      return error("No se puede responder a ese mensaje en este proyecto", 400);
+    }
+    deliver = await notifyProjectChat({ projectId: viewer.id, title: viewer.title, authorId: viewer.userId,
+      messageId: message.id, body, parentAuthorId: message.parent_author_id }, tx);
+    await tx.commit();
   } catch {
-    // The message is already durable. Retrying the post would duplicate it.
-    return NextResponse.json({ id: message.id, warning: "Mensaje guardado, pero no se pudieron enviar todos los avisos por correo." }, { status: 201 });
+    await tx.rollback();
+    return error("No se pudo guardar el mensaje y sus avisos", 503);
   }
+  if (deliver) after(deliver);
   return NextResponse.json({ id: message.id }, { status: 201 });
 }

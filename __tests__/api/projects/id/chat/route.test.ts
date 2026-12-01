@@ -3,7 +3,7 @@ jest.mock('@/lib/services/api-auth', () => ({ validateApiRole: async () => ({ is
 jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'token' }) }) }));
 jest.mock('@/lib/session', () => ({ decrypt: async () => ({ id: 21 }) }));
 jest.mock('@/lib/queries/projects', () => ({ userCanAccessProject: jest.fn(), getProjectById: async () => ({ id: 3, title: 'Campaña' }) }));
-jest.mock('@/lib/db', () => ({ db: { execute: jest.fn() } }));
+jest.mock('@/lib/db', () => ({ db: { execute: jest.fn(), transaction: jest.fn() } }));
 jest.mock('@/lib/services/projectChatNotifications', () => ({ notifyProjectChat: jest.fn() }));
 import { notifyProjectChat } from '@/lib/services/projectChatNotifications';
 import { NextRequest } from 'next/server';
@@ -15,7 +15,8 @@ const execute = db.execute as jest.Mock;
 const ctx = { params: Promise.resolve({ id: '3' }) };
 const url = 'http://localhost/api/projects/3/chat';
 const post = (data: object) => POST(new NextRequest(url, { method: 'POST', body: JSON.stringify(data) }), ctx);
-beforeEach(() => { jest.resetAllMocks(); (userCanAccessProject as jest.Mock).mockResolvedValue(true); });
+const tx = { execute, commit: jest.fn(), rollback: jest.fn() };
+beforeEach(() => { jest.resetAllMocks(); (db.transaction as jest.Mock).mockResolvedValue(tx); (userCanAccessProject as jest.Mock).mockResolvedValue(true); });
 
 it('requires canonical project access for both reading and posting', async () => {
   (userCanAccessProject as jest.Mock).mockResolvedValue(false);
@@ -36,7 +37,15 @@ it('posts as the session user, not a client-supplied author', async () => {
   execute.mockResolvedValue({ rows: [{ id: 44, parent_author_id: null }] });
   expect((await post({ body: 'Hola', authorId: 999 }))?.status).toBe(201);
   expect(execute).toHaveBeenCalledWith(expect.objectContaining({ args: [3, 21, 'Hola', null] }));
-  expect(notifyProjectChat).toHaveBeenCalledWith({ projectId: 3, title: 'Campaña', authorId: 21, messageId: 44, body: 'Hola', parentAuthorId: null });
+  expect(notifyProjectChat).toHaveBeenCalledWith({ projectId: 3, title: 'Campaña', authorId: 21, messageId: 44, body: 'Hola', parentAuthorId: null }, tx);
+  expect(tx.commit).toHaveBeenCalledTimes(1);
+});
+it('does not acknowledge a saved reply when persisting its notification fails', async () => {
+  execute.mockResolvedValue({ rows: [{ id: 44, parent_author_id: 7 }] });
+  (notifyProjectChat as jest.Mock).mockRejectedValue(new Error('event write failed'));
+  expect((await post({ body: 'Respuesta', replyTo: 43 }))?.status).toBe(503);
+  expect(tx.rollback).toHaveBeenCalledTimes(1);
+  expect(tx.commit).not.toHaveBeenCalled();
 });
 it('rejects a reply if the insert cannot find its parent in this project', async () => {
   execute.mockResolvedValue({ rows: [] });

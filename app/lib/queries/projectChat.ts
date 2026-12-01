@@ -5,8 +5,8 @@ export type ChatPerson = { id: number; name: string; email: string };
 export type ChatMessage = { id: number; author_name: string; body: string; created_at: string; reply_to: number | null };
 export type ProjectChat = { messages: ChatMessage[]; people: ChatPerson[] };
 
-export async function getChatPeople(projectId: number): Promise<ChatPerson[]> {
-  const { rows } = await db.execute({
+export async function getChatPeople(projectId: number, tx: Pick<typeof db, 'execute'> = db): Promise<ChatPerson[]> {
+  const { rows } = await tx.execute({
     sql: `SELECT u.id, u.name, u.email FROM users u JOIN projects p ON p.id = $1
           WHERE u.is_active = 1 AND (
             u.rol_id IN ($2,$3,$4) OR (u.rol_id = $5 AND p.created_by = u.id)
@@ -27,8 +27,8 @@ export async function getChatMessages(projectId: number): Promise<ChatMessage[]>
   return rows as unknown as ChatMessage[];
 }
 
-export async function addChatMessage(projectId: number, authorId: number, body: string, replyTo: number | null) {
-  const { rows } = await db.execute({
+export async function addChatMessage(projectId: number, authorId: number, body: string, replyTo: number | null, tx: Pick<typeof db, 'execute'> = db) {
+  const { rows } = await tx.execute({
     sql: `WITH parent AS (
             SELECT id, author_id FROM project_chat_messages parent WHERE parent.project_id = $1 AND parent.id = $4
           )

@@ -18,9 +18,9 @@ export async function createNotificationEvent(data: {
   adjustment_id?: number | null;
   actor_user_id?: number | null;
   metadata?: Record<string, unknown>;
-}): Promise<NotificationEventType> {
+}, tx: Pick<typeof db, 'execute'> = db): Promise<NotificationEventType> {
   try {
-    const result = await db.execute({
+    const result = await tx.execute({
       sql: `
         INSERT INTO notification_events (event_type, project_id, task_id, adjustment_id, actor_user_id, metadata)
         VALUES ($1, $2, $3, $4, $5, $6)
