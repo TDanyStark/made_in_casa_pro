@@ -84,6 +84,17 @@ export async function replaceProjectBrands(
   projectId: number,
   brandIds: number[]
 ): Promise<void> {
+  // Toma primero los bloqueos de marca que exigirá la FK del INSERT. Así una
+  // eliminación concurrente no espera nuestros vínculos mientras esperamos su marca.
+  if (brandIds.length > 0) {
+    const locked = await tx.execute({
+      sql: `SELECT id FROM brands WHERE id = ANY($1::int[]) ORDER BY id FOR KEY SHARE`,
+      args: [brandIds],
+    });
+    if (locked.rows.length !== brandIds.length) {
+      throw new DomainError("BRAND_NOT_FOUND", "Una de las marcas adicionales no existe");
+    }
+  }
   await tx.execute({
     sql: `DELETE FROM project_brands WHERE project_id = $1`,
     args: [projectId],

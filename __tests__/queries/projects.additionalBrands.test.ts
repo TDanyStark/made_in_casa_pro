@@ -137,6 +137,20 @@ describe("createProject", () => {
 describe("updateProject", () => {
   const current = { id: 9, status: "active", brand_id: 2, client_id: 7, manager_id: 3 };
 
+  beforeEach(() => {
+    mockTransaction.execute.mockImplementation(async ({ sql, args }: Query) =>
+      rows(sql.includes("FOR KEY SHARE") ? (args![0] as number[]).map(id => ({ id })) : [])
+    );
+  });
+
+  it("does not remove links if a selected brand was deleted after initial validation", async () => {
+    mockExecute.mockResolvedValueOnce(rows([current])).mockResolvedValueOnce(rows([{ id: 5, client_id: 7 }]));
+    mockTransaction.execute.mockResolvedValue(rows([]));
+    await expect(updateProject(9, { additional_brand_ids: [5] })).rejects.toMatchObject({ code: "BRAND_NOT_FOUND" });
+    expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
+    expect(txSql().join("\n")).not.toContain("DELETE FROM project_brands");
+  });
+
   it("replaces the additional brands in one transaction", async () => {
     mockExecute
       .mockResolvedValueOnce(rows([current]))
@@ -146,7 +160,10 @@ describe("updateProject", () => {
     const updated = await updateProject(9, { additional_brand_ids: [5] });
 
     const calls = mockTransaction.execute.mock.calls.map(([q]) => q as Query);
-    expect(calls.map((c) => c.sql).join("\n")).toContain("DELETE FROM project_brands WHERE project_id = $1");
+    const lock = calls.findIndex(c => c.sql.includes("ORDER BY id FOR KEY SHARE"));
+    const unlink = calls.findIndex(c => c.sql.includes("DELETE FROM project_brands WHERE project_id = $1"));
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeLessThan(unlink);
     expect(calls.find((c) => c.sql.includes("INSERT INTO project_brands"))?.args).toEqual([9, [5]]);
     expect(calls.some((c) => c.sql.includes("UPDATE projects SET updated_at"))).toBe(true);
     expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
