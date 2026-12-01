@@ -42,6 +42,11 @@ it('recognizes quoted names without matching name prefixes of unknown addresses'
   expect(sendEmail).toHaveBeenCalledTimes(1);
   expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: ana.id }));
 });
+it('keeps adjacent mentions separated by opening guillemets', async () => {
+  (getChatPeople as jest.Mock).mockResolvedValue([{ ...ana, name: 'Ana' }, luis]);
+  await notifyProjectChat({ ...notice, body: '@Ana«@luis@example.org»' });
+  expect((sendEmail as jest.Mock).mock.calls.map(([m]) => m.recipientUserId)).toEqual([ana.id, luis.id]);
+});
 it('recovers a committed notice on a later chat read without reposting', async () => {
   (db.execute as jest.Mock).mockResolvedValueOnce({ rows: [{ id: 38, recipient_id: ana.id, actor_user_id: 10, event_type: 'project.chat.reply' }] });
   await replayProjectChat(2, 'Campaña', [ana]);

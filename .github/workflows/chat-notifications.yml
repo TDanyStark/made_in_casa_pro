@@ -1,0 +1,23 @@
+name: Recover project chat notifications
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  id-token: write
+concurrency:
+  group: production-chat-notifications
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        with:
+          script: |
+            const endpoint = 'https://made-in-casa-pro.vercel.app/api/internal/chat-notifications';
+            const token = await core.getIDToken(endpoint);
+            const response = await fetch(endpoint, { method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer ' + token } });
+            if (!response.ok) core.setFailed('Chat notification recovery returned HTTP ' + response.status);

@@ -15,6 +15,8 @@ function nextWithPath(req: NextRequest) {
 
 export default async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
+  // This one machine endpoint validates a signed GitHub Actions identity in its handler.
+  if (path === '/api/internal/chat-notifications' && req.method === 'POST') return nextWithPath(req);
   const isPublicRoute = publicRoutes.includes(path);
   const isEmailConnectionRoute = path === "/connect-email";
   const isApiRoute = path.startsWith('/api/');

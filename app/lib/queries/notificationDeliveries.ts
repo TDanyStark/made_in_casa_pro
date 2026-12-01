@@ -320,7 +320,7 @@ export async function resetDeliveryForRetry(deliveryId: number): Promise<void> {
     const result = await db.execute({
       sql: `
         UPDATE notification_deliveries
-        SET status = 'pending', error = NULL
+        SET status = 'pending', error = NULL, last_attempt_at = CURRENT_TIMESTAMP
         WHERE id = $1 AND status = 'failed'
         RETURNING id
       `,
