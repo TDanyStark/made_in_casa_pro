@@ -49,6 +49,14 @@ it("inserts the project and its V1 version inside the same transaction", async (
   expect(project).toEqual({ id: 15, title: "Proyecto" });
 });
 
+it("rejects an ineligible CC user without committing the project", async () => {
+  mockTransaction.execute.mockResolvedValueOnce({ rows: [{ id: 15 }] }).mockResolvedValue({rows: []});
+  await expect(createProject({ title: "Proyecto", brand_id: 2, manager_id: 3, cc_user_ids: [10] }))
+    .rejects.toMatchObject({code: "INVALID_PROJECT_CC"});
+  expect(mockTransaction.rollback).toHaveBeenCalled();
+  expect(mockTransaction.commit).not.toHaveBeenCalled();
+});
+
 it("rolls back the project when the V1 version cannot be created", async () => {
   mockTransaction.execute
     .mockResolvedValueOnce({ rows: [{ id: 15 }] })

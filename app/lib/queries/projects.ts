@@ -1,3 +1,4 @@
+import { replaceProjectCc } from "./projectNotificationCc";
 import { db } from "../db";
 import { revalidatePath } from "next/cache";
 import {
@@ -157,7 +158,7 @@ export async function getProjectDetail(id: number): Promise<ProjectDetailType | 
     });
 
     const salePriceResult = await db.execute({
-      sql: `SELECT sale_price FROM projects WHERE id = $1`,
+      sql: `SELECT sale_price, ARRAY(SELECT user_id FROM project_notification_cc WHERE project_id = $1 ORDER BY user_id) AS cc_user_ids FROM projects WHERE id = $1`,
       args: [id],
     });
     const rawSalePrice = (salePriceResult.rows[0] as { sale_price?: number | string | null } | undefined)
@@ -165,6 +166,7 @@ export async function getProjectDetail(id: number): Promise<ProjectDetailType | 
 
     return {
       ...project,
+      cc_user_ids: (salePriceResult.rows[0]?.cc_user_ids ?? []) as number[],
       co_managers: coMgrResult.rows as unknown as ProjectDetailType["co_managers"],
       sale_price: rawSalePrice == null ? null : Number(rawSalePrice),
     };
@@ -404,6 +406,7 @@ export async function createProject(data: {
   brand_id: number;
   /** Marcas adicionales del mismo cliente (project_brands) */
   additional_brand_ids?: number[];
+  cc_user_ids?: number[];
   manager_id: number;
   product_id?: number | null;
   campaign_id?: number | null;
@@ -478,6 +481,7 @@ export async function createProject(data: {
         args: [id, data.drive_folder_id ?? null, data.drive_folder_url ?? null],
       });
       await insertProjectBrands(transaction, id, additionalBrandIds);
+      if (data.cc_user_ids?.length) await replaceProjectCc(transaction, id, data.cc_user_ids);
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -518,6 +522,7 @@ export async function updateProject(
     progress: number;
     /** Reemplaza el conjunto completo de marcas adicionales */
     additional_brand_ids: number[];
+    cc_user_ids: number[];
   }>
 ): Promise<ProjectType | null> {
   try {
@@ -565,7 +570,7 @@ export async function updateProject(
       }
     }
 
-    if (updates.length === 0 && additionalBrandIds === undefined) {
+    if (updates.length === 0 && additionalBrandIds === undefined && data.cc_user_ids === undefined) {
       return getProjectById(id);
     }
 
@@ -575,7 +580,7 @@ export async function updateProject(
 
     const updateSql = `UPDATE projects SET ${updates.join(", ")} WHERE id = $${args.length}`;
 
-    if (additionalBrandIds !== undefined) {
+    if (additionalBrandIds !== undefined || data.cc_user_ids !== undefined) {
       // El UPDATE y el reemplazo de marcas adicionales van en la misma
       // transacción: un proyecto no puede quedar con marcas a medio aplicar.
       const transaction = await db.transaction("write");
@@ -583,10 +588,11 @@ export async function updateProject(
         // La marca principal pudo cambiar desde la validación previa. El UPDATE
         // bloquea la fila hasta que también se hayan guardado las adicionales.
         const updated = await transaction.execute({ sql: `${updateSql} RETURNING brand_id`, args });
-        if (additionalBrandIds.includes(Number(updated.rows[0]?.brand_id))) {
+        if (additionalBrandIds?.includes(Number(updated.rows[0]?.brand_id))) {
           throw new DomainError("ADDITIONAL_BRAND_IS_PRINCIPAL", "La marca principal no puede agregarse también como marca adicional");
         }
-        await replaceProjectBrands(transaction, id, additionalBrandIds);
+        if (additionalBrandIds) await replaceProjectBrands(transaction, id, additionalBrandIds);
+        if (data.cc_user_ids) await replaceProjectCc(transaction, id, data.cc_user_ids);
         await transaction.commit();
       } catch (error) {
         await transaction.rollback();

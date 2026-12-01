@@ -11,6 +11,7 @@ import {
   hasAnyRole,
   OPERATIONS_ROLES,
   PROJECT_EDIT_ROLES,
+  PROJECT_CREATOR_ROLES,
   PROJECT_SALE_PRICE_VIEW_ROLES,
   PROJECT_VIEW_ROLES,
 } from "@/lib/role-groups";
@@ -53,6 +54,7 @@ const driveFolderUrlSchema = z
   .optional();
 
 const patchSchema = z.object({
+  cc_user_ids: z.array(z.number().int().positive()).optional(),
   title: z.string().min(1).max(300).optional(),
   /** Marcas adicionales del mismo cliente; en PATCH reemplaza el conjunto completo */
   additional_brand_ids: z.array(z.coerce.number().int().positive()).max(50).optional(),
@@ -136,6 +138,15 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       );
     }
     const data = { ...validation.data };
+    if (data.cc_user_ids !== undefined) {
+      const cookie = (await cookies()).get("session")?.value;
+      const session = cookie ? await decrypt(cookie) : null;
+      const project = await getProjectDetail(Number(id));
+      if (!project) return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
+      if (!hasAnyRole(roleValidation.userRole, PROJECT_CREATOR_ROLES) || !session?.id || project.created_by !== Number(session.id)) {
+        return NextResponse.json({ error: "Solo el dueño del proyecto puede configurar las copias" }, { status: 403 });
+      }
+    }
     if (typeof data.drive_folder_url === "string") {
       if (data.drive_folder_url === "") {
         // Desvincular: limpiar ambos campos, sin tocar Drive.

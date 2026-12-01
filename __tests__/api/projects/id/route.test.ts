@@ -30,7 +30,7 @@ jest.mock('@/lib/services/projectDriveAccess', () => ({
 import { NextRequest } from 'next/server';
 import { PATCH } from '@/api/projects/[id]/route';
 import { validateApiRole, validateHttpMethod } from '@/lib/services/api-auth';
-import { updateProject } from '@/lib/queries/projects';
+import { getProjectDetail, updateProject } from '@/lib/queries/projects';
 import { DomainError } from '@/lib/errors';
 import { syncProjectDriveAccess } from '@/lib/services/projectDriveAccess';
 
@@ -53,6 +53,25 @@ describe('PATCH /api/projects/[id]', () => {
       userRole: 1 as never,
       response: undefined,
     } as never);
+  });
+
+  it.each([{ids: [8, 9]}, {ids: []}])('replaces or clears project CC', async ({ids}) => {
+    jest.mocked(getProjectDetail).mockResolvedValue({created_by: 77} as never);
+    mockUpdateProject.mockResolvedValue({ id: 10 } as never);
+    const req = new NextRequest('http://localhost/api/projects/10', {
+      method: 'PATCH', body: JSON.stringify({ cc_user_ids: ids }),
+    });
+    expect((await callPatch(req)).status).toBe(200);
+    expect(mockUpdateProject).toHaveBeenCalledWith(10, { cc_user_ids: ids });
+  });
+
+  it('does not let another project editor redirect owner mail', async () => {
+    jest.mocked(getProjectDetail).mockResolvedValue({created_by: 78} as never);
+    const req = new NextRequest('http://localhost/api/projects/10', {
+      method: 'PATCH', body: JSON.stringify({cc_user_ids: [9]}),
+    });
+    expect((await callPatch(req)).status).toBe(403);
+    expect(mockUpdateProject).not.toHaveBeenCalled();
   });
 
   it('accepts partial metadata updates and normalizes values', async () => {

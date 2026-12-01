@@ -19,6 +19,7 @@ export type DomainErrorCode =
   | "BRAND_NOT_FOUND"
   | "BRAND_HAS_PROJECTS"
   | "PROJECT_NOT_FOUND"
+  | "INVALID_PROJECT_CC"
   | "PROJECT_DELETE_CONFLICT"
   | "PROJECT_BRAND_CHANGED"
   /** Una marca adicional del proyecto pertenece a otro cliente */
@@ -56,6 +57,7 @@ export const DOMAIN_ERROR_STATUS: Record<DomainErrorCode, number> = {
   BRAND_NOT_FOUND: 404,
   BRAND_HAS_PROJECTS: 409,
   PROJECT_NOT_FOUND: 404,
+  INVALID_PROJECT_CC: 400,
   PROJECT_DELETE_CONFLICT: 409,
   PROJECT_BRAND_CHANGED: 409,
   BRAND_CLIENT_MISMATCH: 400,

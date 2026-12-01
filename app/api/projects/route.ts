@@ -29,6 +29,7 @@ const nullableTextSchema = z
   .transform(normalizeOptionalProjectText);
 
 const projectSchema = z.object({
+  cc_user_ids: z.array(z.number().int().positive()).optional(),
   title: z.string().min(1, "El título es requerido").max(300),
   brand_id: z.coerce.number().int().positive("La marca es requerida"),
   /** Marcas adicionales del mismo cliente; en PATCH reemplaza el conjunto completo */

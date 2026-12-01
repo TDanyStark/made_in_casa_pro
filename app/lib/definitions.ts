@@ -327,6 +327,7 @@ export type ProjectType = {
 };
 
 export type ProjectDetailType = ProjectType & {
+  cc_user_ids?: number[];
   co_managers: Array<{ id: number; name: string; email: string }>;
   /** En cuánto se vendió; ausente cuando el rol no puede verlo. */
   sale_price?: number | null;
