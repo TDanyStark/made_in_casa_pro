@@ -1,0 +1,27 @@
+{
+  "title": "Chat · Bandeja de pendientes",
+  "brief": "Tres opciones para revisar mensajes de todos tus proyectos y abrir el chat correspondiente. Estados personales simulados.",
+  "artboards": [
+    {
+      "file": "01-message-table.html",
+      "title": "Por mensaje",
+      "tradeoff": "Una fila por mensaje: permite ver exactamente qué falta leer, aunque un proyecto puede repetirse.",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "file": "02-project-inbox.html",
+      "title": "Por proyecto",
+      "tradeoff": "Una fila por proyecto: reduce repeticiones y muestra el mensaje pendiente más reciente y el número de pendientes.",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "file": "03-follow-up.html",
+      "title": "Seguimiento",
+      "tradeoff": "Dos listas: mensajes sin leer y mensajes que has guardado para responder. Facilita el seguimiento, pero requiere una decisión manual.",
+      "width": 1280,
+      "height": 800
+    }
+  ]
+}
