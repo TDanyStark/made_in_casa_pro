@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { get } from "@/lib/services/apiService";
 import { ProjectDetailType, UserRole } from "@/lib/definitions";
 import { ProjectHeader } from "./ProjectHeader";
+import { ProjectLifecycleActions } from "./ProjectLifecycleActions";
 import { ProjectQuotesTab } from "./ProjectQuotesTab";
 import { ProjectChatTab } from "./ProjectChatTab";
 import { ProjectNotesEditor } from "./ProjectNotesEditor";
@@ -17,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import {
+  DELETION_ROLES,
   PROJECT_COSTS_ROLES,
   PROJECT_EDIT_ROLES,
   PROJECT_FINANCIALS_VIEW_ROLES,
@@ -81,6 +83,9 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId, openCh
   return (
     <div className="space-y-8">
       <ProjectHeader project={project} />
+      {DELETION_ROLES.includes(userRole) && (
+        <ProjectLifecycleActions key={project.id} project={project} />
+      )}
 
       <ProjectSalePrice projectId={projectId} salePrice={project.sale_price} canEdit={canEditSalePrice} />
 
