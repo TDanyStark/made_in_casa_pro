@@ -6,6 +6,9 @@ import { Breadcrumbs } from "@/components/navigation/Breadcrumbs";
 import EditableText from "@/components/input/EditableText";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import ChangeManager from "@/components/brands/ChangeManager";
+import DeleteBrandDialog from "@/components/brands/DeleteBrandDialog";
+import { getUserRole } from "@/lib/session";
+import { DELETION_ROLES, hasAnyRole } from "@/lib/role-groups";
 import BrandManagerHistory from "@/components/brands/BrandManagerHistory";
 import { BusinessUnitBrandSelect } from "@/components/brands/BusinessUnitBrandSelect";
 import ItemInfo from "@/components/managers/ItemInfo";
@@ -18,7 +21,7 @@ type Props = {
 
 export default async function page({ params }: Props) {
   const { id } = await params;
-  const brand = await getBrandById(id);
+  const [brand, role] = await Promise.all([getBrandById(id), getUserRole()]);
 
   // si la marca no existe, redirigir a la página de error
   if (!brand) {
@@ -101,6 +104,10 @@ export default async function page({ params }: Props) {
                 managerId={id_manager}
                 clientId={clientId || 0}
               />
+
+              {hasAnyRole(role, DELETION_ROLES) && (
+                <DeleteBrandDialog brandId={Number(id)} brandName={name} />
+              )}
 
               {accept_business_units && (
                 <div className="mt-2 w-[388px] max-w-full">
