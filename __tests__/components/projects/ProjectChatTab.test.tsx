@@ -62,7 +62,7 @@ it('shows ten messages without a disclosure and marks name and email mentions wi
 });
 
 const message = (id: number, author: number, at: Date, body: string) => ({ id, author_id: author, author_name: 'Carmen', created_at: at.toISOString(), body, reply_to: null });
-const history = (...messages: ReturnType<typeof message>[]) => ({ ok: true, data: { messages, people: [] } });
+const history = (...messages: ReturnType<typeof message>[]) => ({ ok: true, status: 200, data: { messages, people: [] } });
 function mountAsViewer(client = new QueryClient()) {
   return render(<QueryClientProvider client={client}><ProjectChatTab projectId={1} currentUserId={9} /></QueryClientProvider>);
 }
@@ -121,7 +121,8 @@ it('acknowledges exact loaded IDs, including a later arrival below the latest ID
   const earlier = message(4, 7, at, 'Antes');
   const own = message(5, 9, at, 'Mío');
   const latest = message(7, 7, at, 'Último');
-  (get as jest.Mock).mockResolvedValueOnce(history(earlier, own, latest))
+  const initial = history(earlier, own, latest);
+  (get as jest.Mock).mockResolvedValueOnce(initial).mockResolvedValueOnce(initial)
     .mockResolvedValue(history(earlier, own, message(6, 7, at, 'Llegó después'), latest));
   let confirm!: () => void;
   (post as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
@@ -139,6 +140,11 @@ it('acknowledges exact loaded IDs, including a later arrival below the latest ID
   expect(await screen.findByText('Último')).toBeVisible();
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   expect(load).toHaveBeenCalledTimes(3);
+  const reload = screen.getByRole('button', { name: 'Recargar chat' });
+  await userEvent.click(reload);
+  expect(get).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(reload).toBeEnabled());
+  expect(post).toHaveBeenCalledTimes(1);
   load.mockResolvedValue(0);
   await act(async () => confirm());
   expect(await screen.findByText('chat-inbox/count: 0')).toBeVisible();
@@ -146,11 +152,51 @@ it('acknowledges exact loaded IDs, including a later arrival below the latest ID
   expect(otherLoad).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledTimes(1);
 
-  await userEvent.click(screen.getByRole('button', { name: 'Recargar chat' }));
+  await userEvent.click(reload);
   expect(await screen.findByText('Llegó después')).toBeVisible();
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post).toHaveBeenNthCalledWith(1, 'projects/1/chat/read', { messageIds: [4, 7] });
   expect(post).toHaveBeenNthCalledWith(2, 'projects/1/chat/read', { messageIds: [6] });
+});
+
+it('retries only failed loaded IDs after an explicit successful reload and refreshes the inbox on success', async () => {
+  const client = new QueryClient();
+  const load = jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(1).mockResolvedValue(0);
+  const at = new Date();
+  const own = message(2, 9, at, 'Mío');
+  const confirmed = message(3, 7, at, 'Confirmado');
+  const failed = message(4, 7, at, 'Pendiente');
+  const refreshed = history(own, confirmed, failed);
+  let finishReload!: () => void;
+  jest.mocked(get).mockResolvedValueOnce(history(own, confirmed)).mockResolvedValueOnce(refreshed)
+    .mockImplementationOnce(() => new Promise(resolve => { finishReload = () => resolve(refreshed); }));
+  jest.mocked(post).mockResolvedValueOnce({ ok: true, status: 200, data: { ok: true } })
+    .mockResolvedValueOnce({ ok: false, status: 503 });
+
+  render(<QueryClientProvider client={client}>
+    <ProjectChatTab projectId={1} currentUserId={9} />
+    <QueryObserver keyParts={['chat-inbox', 'count']} load={load} />
+  </QueryClientProvider>);
+  expect(await screen.findByText('chat-inbox/count: 1')).toBeVisible();
+  expect(post).toHaveBeenNthCalledWith(1, 'projects/1/chat/read', { messageIds: [3] });
+  const reload = screen.getByRole('button', { name: 'Recargar chat' });
+  const user = userEvent.setup();
+  await user.click(reload);
+  expect(await screen.findByText('Pendiente')).toBeVisible();
+  await waitFor(() => expect(post).toHaveBeenNthCalledWith(2, 'projects/1/chat/read', { messageIds: [4] }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron marcar los mensajes como leídos. Usa «Recargar chat» para reintentar.');
+  expect(screen.getByText('chat-inbox/count: 1')).toBeVisible();
+  expect(load).toHaveBeenCalledTimes(2);
+
+  await user.click(reload);
+  expect(get).toHaveBeenNthCalledWith(3, 'projects/1/chat');
+  expect(post).toHaveBeenCalledTimes(2);
+  await act(async () => finishReload());
+  await waitFor(() => expect(post).toHaveBeenNthCalledWith(3, 'projects/1/chat/read', { messageIds: [4] }));
+  expect(await screen.findByText('chat-inbox/count: 0')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(load).toHaveBeenCalledTimes(3);
+  expect(post).toHaveBeenCalledTimes(3);
 });
 
 it('does not acknowledge a prefetched chat or one loaded in a hidden document until it becomes visible', async () => {

@@ -68,12 +68,12 @@ export function ChatInbox() {
             </TableHeader>
             <TableBody role="rowgroup" className="block lg:table-row-group">
               {inbox.data.map(conversation => (
-                <TableRow key={conversation.projectId} role="row" className="block py-2 lg:table-row">
+                <TableRow key={conversation.projectId} role="row" className="relative block py-2 lg:table-row">
                   <TableCell role="cell" className="block whitespace-normal px-4 py-1 align-top [overflow-wrap:anywhere] lg:table-cell lg:py-4">
                     <Link
                       href={`/projects/${conversation.projectId}?tab=chat`}
                       prefetch={false}
-                      className="rounded-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="rounded-sm font-semibold underline-offset-4 after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
                       {conversation.projectTitle}
                     </Link>

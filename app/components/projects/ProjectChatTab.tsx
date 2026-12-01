@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,11 +20,12 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
   const [parent, setParent] = useState<ChatMessage | null>(null);
   const [notice, setNotice] = useState('');
   const [showOlder, setShowOlder] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const historyId = useId();
   const history = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
-  const attemptedReadIds = useRef(new Set<number>());
+  const readAttempts = useRef(new Map<number, 'pending' | 'confirmed' | 'failed'>());
   const queryClient = useQueryClient();
   const chat = useQuery({ queryKey: ['project-chat', projectId], refetchOnMount: 'always', refetchInterval: 30_000, refetchIntervalInBackground: false, queryFn: async () => {
     const res = await get<ProjectChat>(endpoint);
@@ -47,37 +48,57 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
     if (el && followLatest.current) el.scrollTop = el.scrollHeight;
   }, [latest]);
 
+  const acknowledge = useCallback(async (messages: ChatMessage[], retryIds?: ReadonlySet<number>) => {
+    const panel = history.current;
+    if (currentUserId == null || !panel?.isConnected || panel.closest('[hidden]') || document.visibilityState !== 'visible') return;
+
+    const attempts = readAttempts.current;
+    const messageIds: number[] = [];
+    for (const message of messages) {
+      const status = attempts.get(message.id);
+      const eligible = retryIds ? status === 'failed' && retryIds.has(message.id) : status === undefined;
+      if (message.author_id === currentUserId || !eligible) continue;
+      attempts.set(message.id, 'pending');
+      messageIds.push(message.id);
+    }
+    if (!messageIds.length) return;
+
+    const res = await post<{ ok: true }>(`${endpoint}/read`, { messageIds });
+    const confirmed = res.ok && res.data?.ok === true;
+    for (const id of messageIds) attempts.set(id, confirmed ? 'confirmed' : 'failed');
+    if (!confirmed) {
+      setReadFailed(true);
+      return;
+    }
+    if (retryIds) setReadFailed([...attempts.values()].includes('failed'));
+    await queryClient.invalidateQueries({ queryKey: chatInboxKey });
+  }, [currentUserId, endpoint, queryClient]);
+
   // Cached or prefetched history is not proof that this open chat passed the access check.
   const loadedMessages = chat.isFetchedAfterMount && chat.isSuccess ? chat.data.messages : undefined;
   useEffect(() => {
-    if (currentUserId == null || !loadedMessages?.length) return;
+    if (!loadedMessages?.length) return;
 
-    const markVisibleChat = async () => {
-      const panel = history.current;
-      if (!panel?.isConnected || panel.closest('[hidden]') || document.visibilityState !== 'visible') return;
-
-      const messageIds: number[] = [];
-      for (const message of loadedMessages) {
-        if (message.author_id === currentUserId || attemptedReadIds.current.has(message.id)) continue;
-        // Claim each ID before posting; never resend an in-flight, confirmed or failed ID during this mount.
-        attemptedReadIds.current.add(message.id);
-        messageIds.push(message.id);
-      }
-      if (!messageIds.length) return;
-
-      const res = await post<{ ok: true }>(`${endpoint}/read`, { messageIds });
-      if (res.ok && res.data?.ok === true) {
-        await queryClient.invalidateQueries({ queryKey: chatInboxKey });
-      }
-    };
-
-    void markVisibleChat();
+    const markVisibleChat = () => void acknowledge(loadedMessages);
+    markVisibleChat();
     document.addEventListener('visibilitychange', markVisibleChat);
     return () => document.removeEventListener('visibilitychange', markVisibleChat);
-  }, [currentUserId, endpoint, loadedMessages, queryClient]);
+  }, [acknowledge, loadedMessages]);
+
+  async function reloadChat() {
+    // Only retry failures that existed when the user clicked.
+    const retryIds = new Set<number>();
+    for (const [id, status] of readAttempts.current) {
+      if (status === 'failed') retryIds.add(id);
+    }
+    const refreshed = await chat.refetch();
+    if (refreshed.isSuccess && retryIds.size) {
+      await acknowledge(refreshed.data.messages, retryIds);
+    }
+  }
 
   const reloadButton = <Button type="button" variant="outline" size="icon" aria-label="Recargar chat" title="Recargar chat"
-    onClick={() => void chat.refetch()} disabled={chat.isFetching} aria-busy={chat.isFetching}>
+    onClick={() => void reloadChat()} disabled={chat.isFetching} aria-busy={chat.isFetching}>
     <RefreshCw aria-hidden="true" className={chat.isFetching ? 'motion-safe:animate-spin' : undefined} />
   </Button>;
   if (!chat.data) return <div><p role="status">{chat.error?.message || 'Cargando conversación…'}</p>{chat.isError && reloadButton}</div>;
@@ -97,6 +118,7 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
   return <section aria-label="Chat del proyecto" className="mx-auto flex w-full min-w-0 max-w-[800px] flex-col gap-4 rounded-lg border border-border p-3 sm:p-5">
     <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Chat del proyecto</h2>{reloadButton}</header>
     {chat.isRefetchError && <p role="alert">No se pudo actualizar el chat. Se muestra el último historial cargado.</p>}
+    {readFailed && <p role="alert">No se pudieron marcar los mensajes como leídos. Usa «Recargar chat» para reintentar.</p>}
     {olderCount > 0 && <Button type="button" variant="outline" size="sm" className="self-start" aria-controls={historyId} aria-expanded={showOlder}
       onClick={() => { setShowOlder(!showOlder); if (history.current) history.current.scrollTop = 0; }}>
       {showOlder ? 'Ocultar anteriores' : `Ver ${olderCount} ${olderCount === 1 ? 'mensaje anterior' : 'mensajes anteriores'}`}

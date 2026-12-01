@@ -40,7 +40,12 @@ it('lists the newest project conversations first and switches from Sin leer to T
   const table = await screen.findByRole('table');
   expect(within(table).getAllByRole('link').map(link => link.textContent)).toEqual([newest.projectTitle, older.projectTitle]);
   const row = within(table).getAllByRole('row')[1];
-  expect(within(row).getByRole('link', { name: newest.projectTitle })).toHaveAttribute('href', '/projects/117?tab=chat');
+  const project = within(row).getByRole('link', { name: newest.projectTitle });
+  expect(project).toHaveAttribute('href', '/projects/117?tab=chat');
+  expect(within(row).getAllByRole('link')).toEqual([project]);
+  // jsdom has no hit testing; the native link stretches its hit area to the positioned row.
+  expect(row).toHaveClass('relative');
+  expect(project).toHaveClass('after:absolute', 'after:inset-0');
   expect(within(row).getByText(newest.authorName)).toBeVisible();
   expect(within(row).getByText(newest.body)).toBeVisible();
   expect(within(row).getByText('2 sin leer')).toBeVisible();
@@ -57,6 +62,8 @@ it('lists the newest project conversations first and switches from Sin leer to T
   expect(unread).toHaveAttribute('aria-pressed', 'false');
   expect(all).toHaveAttribute('data-variant', 'secondary');
   expect(unread).toHaveAttribute('data-variant', 'ghost');
+  await user.tab();
+  expect(screen.getByRole('link', { name: newest.projectTitle })).toHaveFocus();
   expect(get).toHaveBeenNthCalledWith(1, 'chat-inbox?view=unread');
   expect(get).toHaveBeenNthCalledWith(2, 'chat-inbox?view=all');
   expect(get).toHaveBeenCalledTimes(2);
