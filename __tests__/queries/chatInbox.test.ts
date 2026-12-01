@@ -47,7 +47,7 @@ it.each(["unread", "all"] as const)("applies %s filtering and selects one ordere
   expect(sql).toContain("SELECT DISTINCT ON (project_id)");
   expect(sql).toContain("COUNT(*) FILTER (WHERE is_unread) OVER (PARTITION BY project_id)");
   expect(sql).toContain("WHERE (NOT $6::boolean OR is_unread)");
-  expect(sql).toContain("ORDER BY project_id, is_unread DESC, created_at DESC, id DESC");
+  expect(sql).toContain("ORDER BY project_id, created_at DESC, id DESC");
   expect(sql).toMatch(/ORDER BY created_at DESC, id DESC$/);
 });
 

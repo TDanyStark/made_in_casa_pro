@@ -53,7 +53,7 @@ export async function getChatInboxConversations(
                    COUNT(*) FILTER (WHERE is_unread) OVER (PARTITION BY project_id) AS unread_count
             FROM messages
             WHERE (NOT $6::boolean OR is_unread)
-            ORDER BY project_id, is_unread DESC, created_at DESC, id DESC
+            ORDER BY project_id, created_at DESC, id DESC
           )
           SELECT project_id, project_title, author_name, body, created_at, unread_count
           FROM conversations
