@@ -7,6 +7,7 @@ import { UserRole } from "@/lib/definitions";
 
 let mockProject: Record<string, unknown> = {};
 
+jest.mock("lucide-react", () => ({ Loader2: () => null }));
 jest.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: mockProject, isLoading: false, isError: false }),
 }));

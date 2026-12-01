@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { ProjectDetailClient } from "@/components/projects/ProjectDetailClient";
 import { UserRole } from "@/lib/definitions";
 
+jest.mock("lucide-react", () => ({ Loader2: () => null }));
 jest.mock("@tanstack/react-query", () => ({
   useQuery: () => ({
     data: { id: 10, title: "P", status: "active", co_managers: [], notes: "", product_id: null, sale_price: null },
