@@ -186,10 +186,22 @@ vincularse a **marcas asociadas** en `project_brands` (migración
 - UI: paso 1 del wizard ("Marcas asociadas") y tarjeta "Marcas" en la pestaña de
   información del proyecto.
 
+### Archivar o eliminar un proyecto
+
+Archiva el proyecto si necesitas conservar su historial. **Solo un administrador o directivo** puede eliminarlo definitivamente desde el detalle, y solo después de archivarlo. Al confirmar, la API comprueba los datos actuales: si quedan tareas o movimientos que indiquen trabajo iniciado, un precio de venta, cotizaciones, costos, ajustes posteriores a la versión inicial o tareas incluidas en cuentas de cobro, el proyecto debe permanecer archivado. No se reconstruyen tareas ni movimientos que ya se hayan eliminado.
+
+Si confirmas la eliminación de un proyecto sin actividad, se borran sus tareas pendientes, chat y registros de notificaciones. **La carpeta de Google Drive, sus archivos y los correos ya enviados no se borran.**
+
+### Cambiar o eliminar una marca
+
+Desde el detalle del proyecto, un administrador o directivo puede elegir otra marca principal **del mismo cliente**. El gerente actual pasa a ser el de la nueva marca. El gerente de creación y la carpeta de Drive no cambian. Si la nueva marca figuraba como adicional, deja de estar duplicada.
+
+Desde el detalle de la marca, **Eliminar marca** muestra los proyectos que la usan como principal, incluidos los archivados. Elige una marca de destino para reasignarlos antes de eliminarla. El diálogo indica qué proyecto está procesando. Si se interrumpe, las reasignaciones completadas se conservan y la marca no se elimina mientras queden proyectos pendientes. Los proyectos que solo tenían esa marca como adicional no se eliminan: pierden ese vínculo.
+
 ### Reasignación de gerente en un proyecto
 
 El gerente de un proyecto es **siempre el gerente actual de su marca principal**
-(`projects.brand_id`). Solo cambia reasignando la marca:
+(`projects.brand_id`). Cambia al elegir otra marca principal para el proyecto (`PATCH /api/projects/[id]/brand`) o al cambiar el gerente de la marca:
 
 - `updateBrand` (`PATCH /api/brands/[id]`, botón "Asignar Nuevo Gerente" de la
   marca), en **una sola transacción**: actualiza la marca, escribe
@@ -213,7 +225,7 @@ El gerente de un proyecto es **siempre el gerente actual de su marca principal**
 
 El `client_id` del proyecto nunca se toca. El historial de gerentes del proyecto
 ya no se muestra ni se expone (se eliminó `GET /api/projects/[id]/manager-history`);
-la tabla `project_manager_history` se conserva con sus datos, pero ya no se escribe.
+la tabla `project_manager_history` registra los cambios de gerente derivados de elegir otra marca principal.
 
 #### Datos actuales vs. datos de la creación
 
