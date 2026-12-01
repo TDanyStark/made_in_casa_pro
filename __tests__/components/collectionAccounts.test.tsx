@@ -169,7 +169,11 @@ it("requires a cancellation reason, flags a task, and preserves the original rec
 
   await user.clear(reasonInput);
   await user.type(reasonInput, reason);
-  await user.selectOptions(screen.getByLabelText("Tarea a señalar (opcional)"), "21");
+  const taskFilter = screen.getByRole("combobox", { name: "Tarea a señalar (opcional)" });
+  expect(taskFilter).toHaveAttribute("aria-expanded", "false");
+  taskFilter.focus();
+  await user.keyboard("{ArrowDown}");
+  await user.click(await screen.findByRole("option", { name: "Portada" }));
   await user.click(screen.getByRole("button", { name: "Confirmar anulación" }));
 
   const cancellation = within(await screen.findByRole("region", { name: "Motivo de la anulación" }));

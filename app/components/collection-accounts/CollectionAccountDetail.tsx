@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { COLLECTION_ROUTE, accountNumber, reviewRoles, type AccountStatus, type AccountTransition } from "@/lib/collection-accounts";
 import { UserRole } from "@/lib/definitions";
 import { hasAnyRole } from "@/lib/role-groups";
@@ -149,12 +150,13 @@ function Detail({ id, userId, role }: DetailProps) {
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="cancel-task">Tarea a señalar (opcional)</Label>
-                  <select id="cancel-task" value={taskId} disabled={transition.isPending} onChange={(event) => setTaskId(event.target.value)}
-                    className="h-9 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-ring"
-                  >
-                    <option value="">Ninguna</option>
-                    {account.tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
-                  </select>
+                  <Select value={taskId || "none"} disabled={transition.isPending} onValueChange={value => setTaskId(value === "none" ? "" : value)}>
+                    <SelectTrigger id="cancel-task" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Ninguna</SelectItem>
+                      {account.tasks.map(task => <SelectItem key={task.id} value={String(task.id)}>{task.title}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </div>
                 {transition.isError && <AccountError error={transition.error} />}
                 <div className="flex flex-wrap gap-2">
