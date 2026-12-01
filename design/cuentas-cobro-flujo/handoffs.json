@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-flujo.html",
+  "handoffs": {
+    "01-flujo.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-01T19:49:56.975Z",
+      "startedAt": "2026-12-01T19:50:14.457Z",
+      "implementedAt": "2026-12-01T20:19:30.033Z",
+      "feature": "odd/tasks/cuentas-cobro-flujo.md",
+      "note": "Implementado en /collection-accounts: historial, avisos, filtros de Proyectos y página por cuenta. Verificado con sesiones autenticadas en Chrome y PostgreSQL aislado. Sin despliegue ni migración en destino."
+    }
+  }
+}
