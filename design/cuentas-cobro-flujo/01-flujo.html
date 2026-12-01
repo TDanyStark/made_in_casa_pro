@@ -54,7 +54,7 @@
     .crumb .icon { width: 13px; height: 13px; }
     .simulator { column-gap: 10px; font-size: 12px; }
     .simulator label { font-weight: 650; }
-    .demo { padding: 2px 7px; border: 1px solid #dedbff; border-radius: 999px; color: var(--brand); background: var(--lavender); font-size: 10px; font-weight: 750; letter-spacing: .075em; }
+    .demo { padding: 2px 7px; border: 1px solid #dedbff; border-radius: 999px; color: var(--brand); background: var(--lavender); font-size: 11px; font-weight: 750; letter-spacing: .075em; }
     .field { min-width: 0; min-height: 37px; padding: 7px 10px; color: var(--primary); border: 1px solid hsl(240 5% 72%); border-radius: calc(var(--radius) - 2px); background: var(--background); }
     select.field { padding-inline-end: 24px; }
     .simulator select { max-width: 100%; min-height: 34px; }
@@ -68,6 +68,7 @@
     .stack { display: grid; gap: 11px; }
     #history { margin-top: 25px; }
     #internal:not([hidden]) + #history { margin-top: 19px; }
+    div.panel:has(table) { padding: 8px; }
     .panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); }
     table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: start; }
     th, td { padding: 9px 15px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: middle; }
@@ -527,21 +528,20 @@
       function openPreview() {
         const tasks = selectedTasks();
         if (persona !== 'laura' || !tasks.length) return;
-        $('dialog-body').innerHTML = `<form id="send-form" class="form-grid">
+        $('dialog-body').innerHTML = `<div role="group" aria-labelledby="dialog-title" class="form-grid">
           <div class="field-group"><label for="account-title">Concepto de la cuenta</label><input class="field" id="account-title" value="${esc(intake.title)}" aria-describedby="send-error" required></div>
           <ul class="line-items" aria-label="Tareas seleccionadas">${lineItems(tasks)}</ul>
           <p class="detail-total"><span>Total (COP)</span><strong class="number">${cash(total(tasks))}</strong></p>
           <div class="field-group"><label for="recipient">Enviar a</label><select class="field" id="recipient" aria-describedby="recipient-hint" required>${recipients.map(id => option(id, personLabel(id))).join('')}</select>
             <p class="subtle small" id="recipient-hint">Solo la persona elegida recibe el aviso simulado. Finanzas y Administración pueden revisar la cuenta.</p></div>
           <p id="send-error" role="alert" class="error" hidden></p>
-        </form>`;
+        </div>`;
         $('recipient').value = intake.recipient;
         $('account-title').addEventListener('input', () => { intake.title = $('account-title').value; });
         $('recipient').addEventListener('change', () => { intake.recipient = $('recipient').value; });
-        $('dialog-actions').innerHTML = '<button type="button" class="button" id="back-to-tasks">Volver a las tareas</button><button type="submit" class="button primary" id="send" form="send-form">Simular envío</button>';
+        $('dialog-actions').innerHTML = '<button type="button" class="button" id="back-to-tasks">Volver a las tareas</button><button type="button" class="button primary" id="send">Simular envío</button>';
         $('back-to-tasks').addEventListener('click', () => dialog.close());
-        $('send-form').addEventListener('submit', event => {
-          event.preventDefault();
+        $('send').addEventListener('click', () => {
           if (persona !== 'laura') return;
           const recipient = $('recipient').value;
           const result = submitAccount({ title: $('account-title').value, ids: tasks.map(task => task.id), recipient }, persona);
@@ -619,13 +619,13 @@
       }
 
       function showCancelForm(account) {
-        $('action-form').innerHTML = `<form id="cancel-form" class="panel detail-card form-grid" aria-labelledby="cancel-title">
+        $('action-form').innerHTML = `<div role="group" class="panel detail-card form-grid" aria-labelledby="cancel-title">
           <div><h2 id="cancel-title">Devolver y anular la cuenta completa</h2><p class="subtle">La cuenta no se podrá editar ni pagar. El motivo quedará visible en el historial y las tareas se podrán incluir en una cuenta nueva.</p></div>
           <div class="field-group"><label for="cancel-reason">Motivo de la anulación (obligatorio)</label><textarea class="field" id="cancel-reason" rows="3" aria-describedby="cancel-error" required></textarea></div>
           <div class="field-group"><label for="cancel-task">Tarea a señalar (opcional)</label><select class="field" id="cancel-task">${option('', 'Ninguna')}${account.receipt.tasks.map(task => option(task.id, `${task.title} · ${task.id}`)).join('')}</select></div>
           <p id="cancel-error" class="error" role="alert" hidden></p>
-          <div class="actions"><button class="button" type="button" id="dismiss-cancel">Volver al detalle</button><button class="button primary" type="submit" id="confirm-cancel">Confirmar anulación</button></div>
-        </form>`;
+          <div class="actions"><button class="button" type="button" id="dismiss-cancel">Volver al detalle</button><button class="button primary" type="button" id="confirm-cancel">Confirmar anulación</button></div>
+        </div>`;
         $('action-form').hidden = false;
         $('detail-actions').hidden = true;
         $('dismiss-cancel').addEventListener('click', () => {
@@ -634,8 +634,7 @@
           $('detail-actions').hidden = false;
           $('cancel-account').focus();
         });
-        $('cancel-form').addEventListener('submit', event => {
-          event.preventDefault();
+        $('confirm-cancel').addEventListener('click', () => {
           const error = applyTransition(account, 'cancelled', { note: $('cancel-reason').value, flagId: $('cancel-task').value });
           if (error) showError('cancel-error', error, $('cancel-reason'));
         });

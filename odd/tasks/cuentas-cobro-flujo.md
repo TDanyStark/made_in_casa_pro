@@ -12,8 +12,8 @@ S7. «Un sistema completo, con la mejor UX posible: fácil de usar, que no tenga
 S8. «En el prototipo interactivo de Gentle Shell»; «esto no deberia ser un popup, deberia ser una pagina pues tendra varios detalles, como el estado de la cuenta de cobro etc, si uan cuenta de cobro se devuelve esa queda anulada y se tendria que crear otra, si se anula debe aparecer en algun lado el porque se devolvio». La devolución anula toda la cuenta, conserva el motivo y libera sus tareas para crear otra con número nuevo.
 
 ## Tasks
-T1 [S1–S8] Tablero autónomo de ambos perfiles y recorrido completo — worker — pendiente
-T2 [S1–S8] Integrar en el canvas y probar el recorrido — inline — pendiente
+T1 [S1–S8] Tablero autónomo de ambos perfiles y recorrido completo — worker — completado (`047d79f`)
+T2 [S1–S8] Integrar en el canvas y probar el recorrido — inline — en verificación
 
 ## Log
 L1. Mira, es súper, pero súper importante que el colaborador externo pueda ver todo el historial de las cuentas de cobro que ha presentado y el estado de cada una. Deben tener estados, ¿no? Por ejemplo, pagada o en revisión, y el financiero debe actualizarlos cuando corresponda.
@@ -33,3 +33,5 @@ Un sistema completo, con la mejor UX posible: fácil de usar, que no tengas que 
 L2. «En el prototipo interactivo de Gentle Shell»; «Yo creo que debe devolverse todo con las notas, y ya que el colaborador lo edite».
 
 L3. «esto no deberia ser un popup, deberia ser una pagina pues tendra varios detalles, como el estado de la cuenta de cobro etc, si uan cuenta de cobro se devuelve esa queda anulada y se tendria que crear otra, si se anula debe aparecer en algun lado el porque se devolvio» (captura de Mis cuentas de cobro). Sustituye la edición y el reenvío de la misma cuenta indicados en L2.
+
+L4. `design/cuentas-cobro-flujo/01-flujo.html` y su manifiesto: tablero único, autocontenido para compartir la cuenta entre perfiles simulados. Corte `047d79f`: 788 líneas con documentación; un único recorrido indivisible. 6/6 escenarios DOM pasaron, con 1/6 antes del ajuste de anulación.
