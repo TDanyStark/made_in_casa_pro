@@ -8,9 +8,9 @@ S2. «un coemrcial puede selecionar que todas las notificaciones que le llegan a
 S3. «debe ir en la creacion del proyecto en el ultimo paso o en la edicion del proyecto, es algo que se hace uno a uno»
 
 ## Tasks
-- T1 (S1–S3) Project persistence, eligibility, settings API; inline after worker skill-access denial; tested (140 passed); 3375db7.
+- T1 (S1–S3) Project persistence, eligibility, settings API; inline after worker skill-access denial; tested (140 passed); 3375db7. Directory tests: fadeddf; ID consistency regression: e7749b9.
 - T2 (S1–S3) Owner-only CC at delivery including retries; inline, tested (91 passed); 2077597.
-- T3 (S1–S3) Create/edit selection, public documentation; inline, in progress; commit pending.
+- T3 (S1–S3) Create/edit selection, public documentation; inline, 0d68e12; 20 form tests passed; navigation correction e5353f5. Independent S1/S2/S3 verification passed.
 
 ## Log
 L1. necesito implementar la siguiente feature
@@ -20,3 +20,6 @@ es decir un coemrcial puede selecionar que todas las notificaciones que le llega
 
 L2. debe ir en la creacion del proyecto en el ultimo paso o en la edicion del proyecto, es algo que se hace uno a uno
 L3. Baseline 4c93de42. Independent surfaces coordinated via `cc_user_ids` (positive numeric IDs), GET `/api/projects/cc-options` returning `{data: {id:number,name:string}[]}`, and `getProjectOwnerCcEmails(projectId:number, recipientUserId:number, to:string)` from `app/lib/queries/projectNotificationCc.ts` returning `Promise<string[]>`. Resolver checks actual primary recipient against created_by, current eligible users; delivery excludes To by email too. No additional project/Drive permissions. Keep existing edit restrictions. Three work units forecast >400 lines combined; delegate per context backstop and disjoint surfaces. Never migrate a configured shared database or send real email for checks.
+L4. Parent completed the work inline after the worker remained unable to read its skill. Observed RED then GREEN on the CC configuration, both providers and UI. ID validation corrected following independent review: same project ID for ownership and update. Final `npm test`: 242 suites, 2208 passed. `npm run lint`: two existing unused-directive warnings in unrelated files. No live migration or emails.
+L5. Independent checks confirmed the project-ID fix and found a stricter mailbox validation than the user API and a draft reset on wizard back navigation. Corrected in f43893e and e5353f5; the original non-CC PATCH parser is unchanged. The four focused suites passed (48 tests). Delivery boundary if publishing: storage + delivery up to 2077597; subsequent form integration, directory tests and review corrections through e5353f5. No publication requested.
+L6. Final candidate e5353f5: npm test (242 suites, 2208 tests) and npm run build passed. Independent correction probe: 2 failed against old implementation, 48/48 passed on candidate; no remaining blockers. Deployment needs migration 032; not applied here.
