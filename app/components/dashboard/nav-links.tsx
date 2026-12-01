@@ -5,9 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { links, navSubLinks } from "@/lib/LinksData";
+import { CHAT_INBOX_ROUTE, links, navSubLinks } from "@/lib/LinksData";
+import { Badge } from "@/components/ui/badge";
 import { useRole } from "../context/RoleContext";
 import { get } from "@/lib/services/apiService";
+import { chatInboxKey, getChatInboxCount } from "@/lib/services/chatInbox";
 import { cn } from "@/lib/utils";
 import { canAccessMyQuotes } from "@/lib/quotes-access";
 
@@ -39,6 +41,11 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
   });
 
   const pendingCount = countData?.count ?? 0;
+  const { data: unreadChatCount = 0 } = useQuery({
+    queryKey: [...chatInboxKey, "count"],
+    queryFn: getChatInboxCount,
+    enabled: links.some(link => link.route === CHAT_INBOX_ROUTE && isVisibleLink(link)),
+  });
 
   useEffect(() => {
     const currentGroup = links
@@ -61,6 +68,7 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
           const LinkIcon = link.icon as React.FC<React.SVGProps<SVGSVGElement>>;
           const subLinks = navSubLinks[link.route] ?? [];
           const hasSubLinks = subLinks.length > 0;
+          const isChat = link.route === CHAT_INBOX_ROUTE;
           const isGroupActive = [link.route, ...subLinks.map((item) => item.route)].some((route) =>
             pathname.startsWith(route),
           );
@@ -144,6 +152,7 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
             <Link
               key={link.name}
               href={link.route}
+              aria-label={isChat ? (unreadChatCount > 0 ? `Chat, ${unreadChatCount} sin leer` : "Chat") : undefined}
               className={cn(
                 "flex h-[48px] grow cursor-pointer items-center justify-center gap-4 rounded-md bg-muted p-3 text-base font-normal transition-colors hover:bg-market-purple hover:text-white dark:hover:bg-market-pink/80 dark:hover:text-white md:flex-none md:justify-start md:p-2 md:px-3",
                 {
@@ -154,6 +163,11 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
             >
               <LinkIcon strokeWidth={1.2} />
               <p className="hidden md:block flex-1">{link.name}</p>
+              {isChat && unreadChatCount > 0 && (
+                <Badge aria-hidden="true" className="rounded-full tabular-nums">
+                  {unreadChatCount > 99 ? "99+" : unreadChatCount}
+                </Badge>
+              )}
               {showBadge && (
                 <span className="hidden md:flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-market-pink text-white text-xs font-semibold leading-none">
                   {pendingCount > 99 ? "99+" : pendingCount}

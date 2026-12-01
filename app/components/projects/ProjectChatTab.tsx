@@ -1,11 +1,12 @@
 'use client';
 
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post } from '@/lib/services/apiService';
+import { chatInboxKey } from '@/lib/services/chatInbox';
 import type { ChatMessage, ProjectChat } from '@/lib/queries/projectChat';
 
 const RECENT_MESSAGES = 10;
@@ -23,7 +24,9 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
   const history = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
-  const chat = useQuery({ queryKey: ['project-chat', projectId], refetchInterval: 30_000, refetchIntervalInBackground: false, queryFn: async () => {
+  const attemptedReadIds = useRef(new Set<number>());
+  const queryClient = useQueryClient();
+  const chat = useQuery({ queryKey: ['project-chat', projectId], refetchOnMount: 'always', refetchInterval: 30_000, refetchIntervalInBackground: false, queryFn: async () => {
     const res = await get<ProjectChat>(endpoint);
     if (!res.ok || !res.data) throw new Error(res.error || 'No se pudo cargar el chat');
     return res.data;
@@ -43,6 +46,36 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
     const el = history.current;
     if (el && followLatest.current) el.scrollTop = el.scrollHeight;
   }, [latest]);
+
+  // Cached or prefetched history is not proof that this open chat passed the access check.
+  const loadedMessages = chat.isFetchedAfterMount && chat.isSuccess ? chat.data.messages : undefined;
+  useEffect(() => {
+    if (currentUserId == null || !loadedMessages?.length) return;
+
+    const markVisibleChat = async () => {
+      const panel = history.current;
+      if (!panel?.isConnected || panel.closest('[hidden]') || document.visibilityState !== 'visible') return;
+
+      const messageIds: number[] = [];
+      for (const message of loadedMessages) {
+        if (message.author_id === currentUserId || attemptedReadIds.current.has(message.id)) continue;
+        // Claim each ID before posting; never resend an in-flight, confirmed or failed ID during this mount.
+        attemptedReadIds.current.add(message.id);
+        messageIds.push(message.id);
+      }
+      if (!messageIds.length) return;
+
+      const res = await post<{ ok: true }>(`${endpoint}/read`, { messageIds });
+      if (res.ok && res.data?.ok === true) {
+        await queryClient.invalidateQueries({ queryKey: chatInboxKey });
+      }
+    };
+
+    void markVisibleChat();
+    document.addEventListener('visibilitychange', markVisibleChat);
+    return () => document.removeEventListener('visibilitychange', markVisibleChat);
+  }, [currentUserId, endpoint, loadedMessages, queryClient]);
+
   const reloadButton = <Button type="button" variant="outline" size="icon" aria-label="Recargar chat" title="Recargar chat"
     onClick={() => void chat.refetch()} disabled={chat.isFetching} aria-busy={chat.isFetching}>
     <RefreshCw aria-hidden="true" className={chat.isFetching ? 'motion-safe:animate-spin' : undefined} />

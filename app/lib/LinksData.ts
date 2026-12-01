@@ -1,4 +1,4 @@
-import { House, Folder, LayoutList, BookUser, LibraryBig, Users, Settings, CheckSquare, Receipt } from 'lucide-react';
+import { House, Folder, LayoutList, BookUser, LibraryBig, Users, Settings, CheckSquare, Receipt, MessageSquare } from 'lucide-react';
 import { LinksType, UserRole } from './definitions';
 import { ADMIN_ONLY_ROLES, OPERATIONS_ROLES, PROJECT_CREATOR_ROLES, PROJECT_EDIT_ROLES, PROJECT_VIEW_ROLES } from './role-groups';
 
@@ -15,6 +15,8 @@ export const navSubLinks: Record<string, NavSubLink[]> = {
 };
 
 
+export const CHAT_INBOX_ROUTE = '/chat';
+
 export const links: LinksType[] = [
   { 
     name: 'Inicio', 
@@ -26,6 +28,12 @@ export const links: LinksType[] = [
     name: 'Proyectos',
     route: '/projects',
     icon: Folder,
+    roles: PROJECT_VIEW_ROLES
+  },
+  {
+    name: 'Chat',
+    route: CHAT_INBOX_ROUTE,
+    icon: MessageSquare,
     roles: PROJECT_VIEW_ROLES
   },
   {

@@ -1,14 +1,21 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { get, post } from '@/lib/services/apiService';
 import { ProjectChatTab } from '@/components/projects/ProjectChatTab';
 jest.mock('lucide-react', () => ({ RefreshCw: () => <svg aria-hidden="true" /> }));
 jest.mock('@/lib/services/apiService', () => ({ get: jest.fn(), post: jest.fn() }));
+
+beforeEach(() => {
+  jest.mocked(get).mockReset();
+  jest.mocked(post).mockReset().mockResolvedValue({ ok: true, status: 200, data: { ok: true } });
+});
+
 it('shows authors and submits a reply with the selected mention', async () => {
   (get as jest.Mock).mockResolvedValue({ ok: true, data: { messages: [{ id: 3, author_name: 'Carmen', body: '¿Está listo?', created_at: '2026-01-01T12:00:00Z', reply_to: null }], people: [{ id: 7, name: 'Ana López', email: 'ana@example.org' }] } });
-  (post as jest.Mock).mockResolvedValue({ ok: true, data: { id: 4 } });
-  render(<QueryClientProvider client={new QueryClient()}><ProjectChatTab projectId={1} /></QueryClientProvider>);
+  jest.mocked(post).mockResolvedValueOnce({ ok: true, status: 200, data: { ok: true } })
+    .mockResolvedValueOnce({ ok: true, status: 201, data: { id: 4 } });
+  mountAsViewer();
   const user = userEvent.setup();
   expect(await screen.findByText('Carmen')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Responder' }));
@@ -18,6 +25,7 @@ it('shows authors and submits a reply with the selected mention', async () => {
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
   expect(screen.queryByText('Mensaje enviado')).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith('projects/1/chat', { body: 'Listo @ana@example.org', replyTo: 3 });
+  expect(post).toHaveBeenCalledTimes(2);
 });
 
 function openChat(bodies: string[]) {
@@ -55,8 +63,8 @@ it('shows ten messages without a disclosure and marks name and email mentions wi
 
 const message = (id: number, author: number, at: Date, body: string) => ({ id, author_id: author, author_name: 'Carmen', created_at: at.toISOString(), body, reply_to: null });
 const history = (...messages: ReturnType<typeof message>[]) => ({ ok: true, data: { messages, people: [] } });
-function mountAsViewer() {
-  return render(<QueryClientProvider client={new QueryClient()}><ProjectChatTab projectId={1} currentUserId={9} /></QueryClientProvider>);
+function mountAsViewer(client = new QueryClient()) {
+  return render(<QueryClientProvider client={client}><ProjectChatTab projectId={1} currentUserId={9} /></QueryClientProvider>);
 }
 
 it('separates local days once and aligns by author ID, not display name', async () => {
@@ -96,5 +104,111 @@ it('polls after 30 seconds, but not earlier or after closing', async () => {
     unmount();
     await act(async () => { await jest.advanceTimersByTimeAsync(30000); });
     expect(get).toHaveBeenCalledTimes(2);
+    expect(post).not.toHaveBeenCalled();
+  } finally { jest.useRealTimers(); }
+});
+
+function QueryObserver({ keyParts, load }: { keyParts: string[]; load: () => Promise<number> }) {
+  const { data } = useQuery({ queryKey: keyParts, queryFn: load, staleTime: Infinity });
+  return <div>{keyParts.join('/')}: {data}</div>;
+}
+
+it('acknowledges exact loaded IDs, including a later arrival below the latest ID, and refreshes inbox views on success', async () => {
+  const client = new QueryClient();
+  const load = jest.fn().mockResolvedValue(1);
+  const otherLoad = jest.fn().mockResolvedValue(1);
+  const at = new Date();
+  const earlier = message(4, 7, at, 'Antes');
+  const own = message(5, 9, at, 'Mío');
+  const latest = message(7, 7, at, 'Último');
+  (get as jest.Mock).mockResolvedValueOnce(history(earlier, own, latest))
+    .mockResolvedValue(history(earlier, own, message(6, 7, at, 'Llegó después'), latest));
+  let confirm!: () => void;
+  (post as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+    confirm = () => resolve({ ok: true, status: 200, data: { ok: true } });
+  }));
+
+  render(<QueryClientProvider client={client}>
+    <ProjectChatTab projectId={1} currentUserId={9} />
+    <QueryObserver keyParts={['chat-inbox', 'count']} load={load} />
+    <QueryObserver keyParts={['chat-inbox', 'unread']} load={load} />
+    <QueryObserver keyParts={['chat-inbox', 'all']} load={load} />
+    <QueryObserver keyParts={['another-key']} load={otherLoad} />
+  </QueryClientProvider>);
+  expect(post).not.toHaveBeenCalled();
+  expect(await screen.findByText('Último')).toBeVisible();
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(load).toHaveBeenCalledTimes(3);
+  load.mockResolvedValue(0);
+  await act(async () => confirm());
+  expect(await screen.findByText('chat-inbox/count: 0')).toBeVisible();
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(6));
+  expect(otherLoad).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledTimes(1);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Recargar chat' }));
+  expect(await screen.findByText('Llegó después')).toBeVisible();
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post).toHaveBeenNthCalledWith(1, 'projects/1/chat/read', { messageIds: [4, 7] });
+  expect(post).toHaveBeenNthCalledWith(2, 'projects/1/chat/read', { messageIds: [6] });
+});
+
+it('does not acknowledge a prefetched chat or one loaded in a hidden document until it becomes visible', async () => {
+  const visibility = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  const payload = history(message(5, 7, new Date(), 'En caché'));
+  (get as jest.Mock).mockResolvedValue(payload);
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  await client.prefetchQuery({ queryKey: ['project-chat', 1], queryFn: async () => payload.data });
+  expect(post).not.toHaveBeenCalled();
+
+  mountAsViewer(client);
+  expect(await screen.findByText('En caché')).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Recargar chat' })).toBeEnabled());
+  expect(post).not.toHaveBeenCalled();
+
+  visibility.mockReturnValue('visible');
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('projects/1/chat/read', { messageIds: [5] }));
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it('does not acknowledge cached history when the authorized load is denied', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(['project-chat', 1], history(message(5, 7, new Date(), 'En caché')).data);
+  jest.mocked(get).mockResolvedValue({ ok: false, status: 403 });
+  mountAsViewer(client);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo actualizar el chat.');
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('does not acknowledge without a signed-in viewer', async () => {
+  openChat(['No autorizado']);
+  expect(await screen.findByText('No autorizado')).toBeVisible();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('does not retry a rejected acknowledgement on polling, but acknowledges newer loaded messages', async () => {
+  jest.useFakeTimers();
+  try {
+    const client = new QueryClient();
+    const load = jest.fn().mockResolvedValue(1);
+    const first = message(3, 7, new Date(), 'Primero');
+    (get as jest.Mock).mockResolvedValue(history(first));
+    jest.mocked(post).mockResolvedValueOnce({ ok: false, status: 503 });
+    render(<QueryClientProvider client={client}>
+      <ProjectChatTab projectId={1} currentUserId={9} />
+      <QueryObserver keyParts={['chat-inbox', 'count']} load={load} />
+    </QueryClientProvider>);
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('projects/1/chat/read', { messageIds: [3] }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    (get as jest.Mock).mockResolvedValue(history(first, message(4, 7, new Date(), 'Nuevo')));
+    await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+    await waitFor(() => expect(post).toHaveBeenNthCalledWith(2, 'projects/1/chat/read', { messageIds: [4] }));
+    expect(post).toHaveBeenCalledTimes(2);
   } finally { jest.useRealTimers(); }
 });
