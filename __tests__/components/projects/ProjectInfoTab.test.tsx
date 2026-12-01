@@ -31,6 +31,7 @@ jest.mock('@/components/projects/ProjectDriveAccessManager', () => ({
 }));
 
 jest.mock('@/lib/services/apiService', () => ({
+  get: jest.fn(async () => ({ ok:true, data:{data:[{id:8,name:'Sara'}]} })),
   patch: (...args: unknown[]) => mockPatch(...args),
   post: (...args: unknown[]) => mockPost(...args),
 }));
@@ -65,6 +66,18 @@ jest.mock('sonner', () => ({
 describe('ProjectInfoTab', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('removes an existing CC recipient from this project', async () => {
+    const user = userEvent.setup();
+    mockPatch.mockResolvedValue({ok:true});
+    render(<ProjectInfoTab canEdit canEditCc project={{id:12,created_by:6,cc_user_ids:[8]} as never} />);
+    await user.click(screen.getByRole('button',{name:/copias de correo/i}));
+    const selected = await screen.findByRole('checkbox',{name:'Sara'});
+    expect(selected).toBeChecked();
+    await user.click(selected);
+    await user.click(screen.getByRole('button',{name:'Guardar cambios'}));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('projects/12',expect.objectContaining({cc_user_ids:[]})));
   });
 
   it('edits and persists project metadata fields', async () => {

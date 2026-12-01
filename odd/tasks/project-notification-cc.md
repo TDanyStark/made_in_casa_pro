@@ -9,8 +9,8 @@ S3. «debe ir en la creacion del proyecto en el ultimo paso o en la edicion del 
 
 ## Tasks
 - T1 (S1–S3) Project persistence, eligibility, settings API; inline after worker skill-access denial; tested (140 passed); 3375db7.
-- T2 (S1–S3) Owner-only CC at delivery including retries; inline, in progress; commit pending.
-- T3 (S1–S3) Create/edit selection, public documentation; worker, pending; commit pending.
+- T2 (S1–S3) Owner-only CC at delivery including retries; inline, tested (91 passed); 2077597.
+- T3 (S1–S3) Create/edit selection, public documentation; inline, in progress; commit pending.
 
 ## Log
 L1. necesito implementar la siguiente feature

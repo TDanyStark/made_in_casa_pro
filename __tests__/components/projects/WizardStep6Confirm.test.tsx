@@ -82,6 +82,19 @@ describe('WizardStep6Confirm', () => {
     jest.clearAllMocks();
   });
 
+  it('includes selected CC users in the initial project creation', async () => {
+    const user = userEvent.setup();
+    mockGet.mockResolvedValueOnce({ok:true,data:{data:[{id:8,name:'Sara'},{id:9,name:'Luz'}]}});
+    mockPost.mockResolvedValueOnce({ok:true,data:{projectFolderId:'folder',projectFolderUrl:'https://drive.test/folder'}})
+      .mockResolvedValueOnce({ok:true,data:{id:44}}).mockResolvedValueOnce({ok:true,data:{}});
+    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    await user.click(screen.getByRole('button', {name:/copias de correo/i}));
+    await user.click(await screen.findByRole('checkbox',{name:'Sara'}));
+    await user.click(screen.getByRole('checkbox',{name:'Luz'}));
+    await user.click(screen.getByRole('button', {name:/crear proyecto/i}));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('projects',expect.objectContaining({cc_user_ids:[8,9]})));
+  });
+
   it('empty Drive URL field: runs the automatic creation flow byte-for-byte identical to before', async () => {
     mockPost
       .mockResolvedValueOnce({ ok: true, data: { projectFolderId: 'drive-1', projectFolderUrl: 'https://drive.test/folder' } })

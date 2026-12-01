@@ -515,6 +515,12 @@ evento en `notification_events` y envía los correos después de que la mutació
 confirma; un fallo de correo nunca rompe la mutación. Las entregas fallidas se
 pueden reintentar desde `POST /api/notification-deliveries/[id]/retry`.
 
+### Copias de correo por proyecto
+
+En el último paso de creación, abre **Copias de correo (CC)** y selecciona los comerciales, directivos o administradores que deben recibir copia. Después, el dueño puede cambiar la lista en **Información → Metadatos del proyecto → Guardar cambios**, mientras el proyecto sea editable. Quita a todos para dejar de enviar copias.
+
+La lista solo se usa para correos dirigidos al dueño de ese proyecto. Los reintentos usan la selección vigente; los correos ya enviados no cambian. Estar en CC no concede acceso al proyecto, al chat ni a Drive.
+
 ### Tarea lista para ejecutar (`task.ready`)
 
 Avisa al **colaborador asignado** que la tarea ya está lista para que la ejecute

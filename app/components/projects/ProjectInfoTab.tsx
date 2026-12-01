@@ -29,15 +29,18 @@ import {
   normalizeOptionalProjectText,
   normalizeProjectDateTime,
 } from "@/lib/utils/project-date-time";
+import { ProjectNotificationCc } from "./ProjectNotificationCc";
 import { ProjectDriveAccessManager } from "./ProjectDriveAccessManager";
 
 interface Props {
   project: ProjectDetailType;
   canEdit: boolean;
+  canEditCc?: boolean;
 }
 
-export function ProjectInfoTab({ project, canEdit }: Props) {
+export function ProjectInfoTab({ project, canEdit, canEditCc }: Props) {
   const queryClient = useQueryClient();
+  const [ccDraft, setCcDraft] = useState<number[] | null>(null);
   const initialMetadata = useMemo(
     () => ({
       ideal_delivery_at: formatProjectDateTimeForInput(project.ideal_delivery_at),
@@ -96,25 +99,26 @@ export function ProjectInfoTab({ project, canEdit }: Props) {
 
   const handleMetadataReset = () => {
     setMetadata(initialMetadata);
+    setCcDraft(null);
   };
 
   const handleMetadataSave = async () => {
     try {
       setIsSavingMetadata(true);
       const res = await patch(`projects/${project.id}`, {
-        ideal_delivery_at: metadata.ideal_delivery_at
-          ? normalizeProjectDateTime(metadata.ideal_delivery_at)
-          : null,
-        oc: normalizeOptionalProjectText(metadata.oc),
-        billing_closed_at: metadata.billing_closed_at
-          ? normalizeProjectDateTime(metadata.billing_closed_at)
-          : null,
+        ...(canEditCc && ccDraft !== null ? { cc_user_ids: ccDraft } : {}),
+        ...(hasMetadataChanges ? {
+          ideal_delivery_at: metadata.ideal_delivery_at ? normalizeProjectDateTime(metadata.ideal_delivery_at) : null,
+          oc: normalizeOptionalProjectText(metadata.oc),
+          billing_closed_at: metadata.billing_closed_at ? normalizeProjectDateTime(metadata.billing_closed_at) : null,
+        } : {}),
       });
 
       if (!res.ok) throw new Error(res.error);
 
-      queryClient.invalidateQueries({ queryKey: ["project", project.id] });
+      await queryClient.invalidateQueries({ queryKey: ["project", project.id] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setCcDraft(null);
       toast.success("Información del proyecto actualizada");
     } catch {
       toast.error("Error al actualizar la información del proyecto");
@@ -265,20 +269,24 @@ export function ProjectInfoTab({ project, canEdit }: Props) {
           </p>
         </div>
 
+        {canEdit && canEditCc && (
+          <ProjectNotificationCc ownerId={project.created_by ?? null} value={ccDraft ?? project.cc_user_ids ?? []} onChange={setCcDraft} disabled={isSavingMetadata} />
+        )}
+
         {canEdit && (
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
               onClick={handleMetadataReset}
-              disabled={isSavingMetadata || !hasMetadataChanges}
+              disabled={isSavingMetadata || (!hasMetadataChanges && ccDraft === null)}
             >
               Restablecer
             </Button>
             <Button
               type="button"
               onClick={handleMetadataSave}
-              disabled={isSavingMetadata || !hasMetadataChanges}
+              disabled={isSavingMetadata || (!hasMetadataChanges && ccDraft === null)}
             >
               {isSavingMetadata ? "Guardando..." : "Guardar cambios"}
             </Button>

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Loader2 } from "lucide-react";
+import { ProjectNotificationCc } from "../ProjectNotificationCc";
 import { WizardState } from "@/hooks/useProjectWizard";
 import { DriveSyncWarning, ProjectType, ProjectTaskType } from "@/lib/definitions";
 import { parseDriveFolderId } from "@/lib/utils/drive-url";
@@ -44,6 +45,7 @@ interface Props {
 
 export function WizardStep6Confirm({ state, onBack }: Props) {
   const router = useRouter();
+  const [ccIds, setCcIds] = useState<number[]>([]);
   const [notes, setNotes] = useState(state.notes);
   const [submitting, setSubmitting] = useState(false);
   const [currentAction, setCurrentAction] = useState("");
@@ -104,6 +106,7 @@ export function WizardStep6Confirm({ state, onBack }: Props) {
       setCurrentAction("Creando proyecto...");
       const projectRes = await post<ProjectType>("projects", {
         title: state.title,
+        ...(ccIds.length ? { cc_user_ids: ccIds } : {}),
         brand_id: state.brand_id,
         additional_brand_ids: state.additional_brands.map((brand) => brand.id),
         manager_id: state.manager_id,
@@ -265,6 +268,7 @@ export function WizardStep6Confirm({ state, onBack }: Props) {
 
   return (
     <div className="space-y-6">
+      <ProjectNotificationCc ownerId={state.created_by} value={ccIds} onChange={setCcIds} disabled={submitting} />
       {/* Optional manual Drive folder URL */}
       <div className="space-y-2">
         <label htmlFor="drive-folder-url" className="text-sm font-medium">
