@@ -102,7 +102,7 @@ it("S3: lists only unclaimed eligible tasks and rolls back an overlapping claim 
     .mockResolvedValueOnce(rows({ id: 32 })).mockResolvedValueOnce(rows()).mockResolvedValueOnce(rows({ task_id: 17 }));
   await expect(createCollectionAccount(external, draft)).rejects.toMatchObject(selectionError);
   expect(tx.execute).toHaveBeenNthCalledWith(3, {
-    sql: expect.stringMatching(/ORDER BY id\s+FOR UPDATE/), args: [external.id, draft.taskIds],
+    sql: expect.stringMatching(/status = 'completed'[\s\S]*ORDER BY id\s+FOR UPDATE/), args: [external.id, draft.taskIds],
   });
   expect(tx.execute).toHaveBeenNthCalledWith(4, { sql, args: [external.id, draft.taskIds] });
   expect(tx.execute).toHaveBeenNthCalledWith(7, {

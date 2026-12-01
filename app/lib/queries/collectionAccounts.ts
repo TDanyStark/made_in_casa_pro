@@ -229,7 +229,7 @@ export async function createCollectionAccount(actor: AccountActor, input: Accoun
     // the next statement, after any preceding submission or task edit commits.
     const locked = await tx.execute({
       sql: `SELECT id FROM project_tasks WHERE assigned_user_id = $1 AND id = ANY($2::integer[])
-            ORDER BY id FOR UPDATE`,
+              AND status = 'completed' ORDER BY id FOR UPDATE`,
       args: [owner.id, taskIds],
     });
     if (locked.rows.length !== taskIds.length) throw unavailableTasks();
