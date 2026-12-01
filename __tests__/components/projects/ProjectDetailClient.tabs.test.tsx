@@ -34,6 +34,8 @@ jest.mock("@/components/projects/ProjectBrandsCard", () => ({ ProjectBrandsCard:
 jest.mock("@/components/projects/ProjectAdjustmentsTab", () => ({ ProjectAdjustmentsTab: () => <div>tasks</div> }));
 jest.mock("@/components/notifications/EmailHistoryTable", () => ({ EmailHistoryTable: () => <div>emails</div> }));
 
+jest.mock("@/components/projects/ProjectChatTab", () => ({ ProjectChatTab: () => <div>Conversación del proyecto</div> }));
+
 const renderAs = (role: UserRole) =>
   render(<ProjectDetailClient projectId={10} userRole={role} currentUserId={1} />);
 const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
@@ -65,6 +67,12 @@ describe("ProjectDetailClient tabs", () => {
   it("collaborators get Tareas, Notas and Chat", () => {
     renderAs(UserRole.COLABORADOR);
     expect(tabNames()).toEqual(["Tareas", "Notas", "Chat"]);
+  });
+
+  it("opens the Chat tab when arriving from a chat link", () => {
+    render(<ProjectDetailClient projectId={117} userRole={UserRole.COLABORADOR} currentUserId={1} openChat />);
+    expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Conversación del proyecto");
   });
 
   it("shows the metrics detail in the Métricas tab", async () => {

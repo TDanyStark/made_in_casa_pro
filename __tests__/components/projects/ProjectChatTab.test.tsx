@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { get, post } from '@/lib/services/apiService';
 import { ProjectChatTab } from '@/components/projects/ProjectChatTab';
+jest.mock('lucide-react', () => ({ RefreshCw: () => <svg aria-hidden="true" /> }));
 jest.mock('@/lib/services/apiService', () => ({ get: jest.fn(), post: jest.fn() }));
 it('shows authors and submits a reply with the selected mention', async () => {
   (get as jest.Mock).mockResolvedValue({ ok: true, data: { messages: [{ id: 3, author_name: 'Carmen', body: '¿Está listo?', created_at: '2026-01-01T12:00:00Z', reply_to: null }], people: [{ id: 7, name: 'Ana López', email: 'ana@example.org' }] } });
@@ -14,6 +15,8 @@ it('shows authors and submits a reply with the selected mention', async () => {
   await user.type(screen.getByRole('textbox'), 'Listo @ana');
   await user.click(screen.getByRole('button', { name: /Ana López/ }));
   await user.click(screen.getByRole('button', { name: 'Enviar' }));
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
+  expect(screen.queryByText('Mensaje enviado')).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith('projects/1/chat', { body: 'Listo @ana@example.org', replyTo: 3 });
 });
 
@@ -30,6 +33,7 @@ it('folds only older messages and lets the reader expand and collapse them', asy
   await screen.findByText('Mensaje 11');
   expect(screen.getAllByRole('article')).toHaveLength(10);
   expect(screen.queryByText('Mensaje 1')).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Chat del proyecto' })).toHaveClass('border');
   const toggle = screen.getByRole('button', { name: 'Ver 1 mensaje anterior' });
   const user = userEvent.setup();
   await user.click(toggle);
@@ -71,7 +75,10 @@ it('reloads on demand without losing the draft', async () => {
   mountAsViewer();
   const user = userEvent.setup();
   await user.type(await screen.findByRole('textbox'), 'Borrador');
-  await user.click(screen.getByRole('button', { name: 'Recargar chat' }));
+  const reload = screen.getByRole('button', { name: 'Recargar chat' });
+  expect(reload.querySelector('svg')).not.toBeNull();
+  expect(reload).toHaveTextContent(/^$/);
+  await user.click(reload);
   expect(await screen.findByText('Nuevo')).toBeVisible();
   expect(screen.getByRole('textbox')).toHaveValue('Borrador');
 });

@@ -17,6 +17,15 @@ it('notifies by full name or email only within the project, once per recipient',
   expect(sendEmail).toHaveBeenCalledTimes(2);
   for (const p of [ana, luis]) expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: p.id, message: expect.objectContaining({ subject: expect.stringContaining('Campaña'), to: { name: p.name, email: p.email } }) }));
 });
+it('links mentions and replies directly to the project chat in HTML and plain text', async () => {
+  await notifyProjectChat({ ...notice, projectId: 117, body: '@Luis', parentAuthorId: ana.id });
+  const path = '/projects/117?tab=chat';
+  for (const person of [ana, luis]) expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+    recipientUserId: person.id, message: expect.objectContaining({
+      html: expect.stringContaining(path + '"'), text: expect.stringContaining(path),
+    }),
+  }));
+});
 it('handles punctuation before a full name and queues mail after the response', async () => {
   const deliver = await prepare({ ...notice, body: '¿@Ana López, lo revisas?' }, tx);
   expect(deliver).toBeDefined();

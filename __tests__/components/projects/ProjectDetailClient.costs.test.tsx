@@ -14,6 +14,7 @@ jest.mock("@/components/projects/ProjectCostsTab", () => ({
   ProjectCostsTab: ({ projectId }: { projectId: number }) => <div>{`costs-of-${projectId}`}</div>,
 }));
 jest.mock("@/components/projects/ProjectFinancialCards", () => ({ ProjectFinancialCards: () => null }));
+jest.mock("@/components/projects/ProjectChatTab", () => ({ ProjectChatTab: () => null }));
 jest.mock("@/components/projects/ProjectMetricsTab", () => ({ ProjectMetricsTab: () => null }));
 jest.mock("@/components/projects/ProjectSalePrice", () => ({ ProjectSalePrice: () => null }));
 jest.mock("@/components/projects/ProjectHeader", () => ({ ProjectHeader: () => null }));

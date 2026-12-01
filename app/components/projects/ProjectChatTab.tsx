@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post } from '@/lib/services/apiService';
@@ -33,7 +34,7 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
     return res.data?.warning;
   }, onSuccess: async warning => {
     followLatest.current = true;
-    setBody(''); setParent(null); setNotice(warning ?? 'Mensaje enviado');
+    setBody(''); setParent(null); setNotice(warning ?? '');
     await chat.refetch();
   } });
 
@@ -42,8 +43,9 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
     const el = history.current;
     if (el && followLatest.current) el.scrollTop = el.scrollHeight;
   }, [latest]);
-  const reloadButton = <Button type="button" variant="outline" size="sm" onClick={() => void chat.refetch()} disabled={chat.isFetching}>
-    {chat.isFetching ? 'Recargando…' : 'Recargar chat'}
+  const reloadButton = <Button type="button" variant="outline" size="icon" aria-label="Recargar chat" title="Recargar chat"
+    onClick={() => void chat.refetch()} disabled={chat.isFetching} aria-busy={chat.isFetching}>
+    <RefreshCw aria-hidden="true" className={chat.isFetching ? 'motion-safe:animate-spin' : undefined} />
   </Button>;
   if (!chat.data) return <div><p role="status">{chat.error?.message || 'Cargando conversación…'}</p>{chat.isError && reloadButton}</div>;
   const today = new Date().toDateString();
@@ -59,7 +61,7 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
   const matches = fragment === undefined ? [] : people.filter(p =>
     `${p.name} ${p.email}`.toLowerCase().includes(fragment.toLowerCase())).slice(0, 8);
 
-  return <section aria-label="Chat del proyecto" className="mx-auto flex w-full min-w-0 max-w-[800px] flex-col gap-4">
+  return <section aria-label="Chat del proyecto" className="mx-auto flex w-full min-w-0 max-w-[800px] flex-col gap-4 rounded-lg border border-border p-3 sm:p-5">
     <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Chat del proyecto</h2>{reloadButton}</header>
     {chat.isRefetchError && <p role="alert">No se pudo actualizar el chat. Se muestra el último historial cargado.</p>}
     {olderCount > 0 && <Button type="button" variant="outline" size="sm" className="self-start" aria-controls={historyId} aria-expanded={showOlder}
@@ -103,7 +105,7 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
       </ul>}
       <Button type="submit" className="self-end" disabled={send.isPending || !body.trim()}>{send.isPending ? 'Enviando…' : 'Enviar'}</Button>
       {send.error && <p role="alert">{send.error.message}</p>}
-      <p role="status">{notice}</p>
+      {notice && <p role="status">{notice}</p>}
     </form>
   </section>;
 }
