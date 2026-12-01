@@ -8,7 +8,7 @@ import { UserRole } from "@/lib/definitions";
 jest.mock("lucide-react", () => ({ Loader2: () => null }));
 jest.mock("@tanstack/react-query", () => ({
   useQuery: () => ({
-    data: { id: 10, title: "P", status: "active", co_managers: [], notes: "", product_id: null, sale_price: null },
+    data: { id: 10, title: "P", status: "active", created_by: 2, co_managers: [], notes: "", product_id: null, sale_price: null },
     isLoading: false,
     isError: false,
   }),
@@ -29,7 +29,7 @@ jest.mock("@/components/projects/ProjectHeader", () => ({ ProjectHeader: () => <
 jest.mock("@/components/projects/ProjectQuotesTab", () => ({ ProjectQuotesTab: () => <div>quotes</div> }));
 jest.mock("@/components/projects/ProjectNotesEditor", () => ({ ProjectNotesEditor: () => <div>notes</div> }));
 jest.mock("@/components/projects/ProjectCoManagersTab", () => ({ ProjectCoManagersTab: () => <div>co-managers</div> }));
-jest.mock("@/components/projects/ProjectInfoTab", () => ({ ProjectInfoTab: () => <div>info</div> }));
+jest.mock("@/components/projects/ProjectInfoTab", () => ({ ProjectInfoTab: ({ canEditCc }: {canEditCc: boolean}) => <><div>info</div>{canEditCc && <div>Copias de correo</div>}</> }));
 jest.mock("@/components/projects/ProjectManagerCard", () => ({ ProjectManagerCard: () => <div>manager</div> }));
 jest.mock("@/components/projects/ProjectBrandsCard", () => ({ ProjectBrandsCard: () => <div>brands</div> }));
 jest.mock("@/components/projects/ProjectAdjustmentsTab", () => ({ ProjectAdjustmentsTab: () => <div>tasks</div> }));
@@ -59,7 +59,16 @@ describe("ProjectDetailClient tabs", () => {
     }
   );
 
-  // The project has no created_by, so the commercial is not its creator and gets no Costos tab.
+  it.each([
+    [UserRole.ADMIN, true], [UserRole.DIRECTIVO, true],
+    [UserRole.COMERCIAL, false], [UserRole.FINANCIERO, false],
+  ] as const)("CC for a project created by someone else: role %s", async (role, visible) => {
+    renderAs(role);
+    await userEvent.click(screen.getByRole("tab", { name: "Información" }));
+    expect(Boolean(screen.queryByText("Copias de correo"))).toBe(visible);
+  });
+
+  // The commercial is not the creator and gets no Costos tab.
   it("commercials do not get the Métricas tab", () => {
     renderAs(UserRole.COMERCIAL);
     expect(tabNames()).toEqual(["Tareas", "Notas", "Chat", "Cotizaciones", "Información", "Notificaciones"]);

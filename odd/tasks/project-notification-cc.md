@@ -7,10 +7,14 @@ S1. «Crear un campo de notificaciones para notificar los proyectos cc a alguien
 S2. «un coemrcial puede selecionar que todas las notificaciones que le llegan a ella le lleguen CC a otros usuarios que ella agregue, un directivo tambien puede hacerlo, pues lo que crean proyuectos deben poder seleccionar un usuario para que quede en CC de los correos que salen para el dueño del proyecto»
 S3. «debe ir en la creacion del proyecto en el ultimo paso o en la edicion del proyecto, es algo que se hace uno a uno»
 
+S4. «Sí, permitirlo a los administradores»; «directivos tambien tienen acceso a todos». Administrators and directors can edit CC on another owner's editable project; commercial users retain the owner-only rule.
+
 ## Tasks
 - T1 (S1–S3) Project persistence, eligibility, settings API; inline after worker skill-access denial; tested (140 passed); 3375db7. Directory tests: fadeddf; ID consistency regression: e7749b9.
 - T2 (S1–S3) Owner-only CC at delivery including retries; inline, tested (91 passed); 2077597.
 - T3 (S1–S3) Create/edit selection, public documentation; inline, 0d68e12; 20 form tests passed; navigation correction e5353f5. Independent S1/S2/S3 verification passed.
+
+- T4 (S4) Align project edit UI and PATCH permissions; inline. Four expected failures before the change, 54 focused checks pass; independent verification pending.
 
 ## Log
 L1. necesito implementar la siguiente feature
@@ -22,4 +26,5 @@ L2. debe ir en la creacion del proyecto en el ultimo paso o en la edicion del pr
 L3. Baseline 4c93de42. Independent surfaces coordinated via `cc_user_ids` (positive numeric IDs), GET `/api/projects/cc-options` returning `{data: {id:number,name:string}[]}`, and `getProjectOwnerCcEmails(projectId:number, recipientUserId:number, to:string)` from `app/lib/queries/projectNotificationCc.ts` returning `Promise<string[]>`. Resolver checks actual primary recipient against created_by, current eligible users; delivery excludes To by email too. No additional project/Drive permissions. Keep existing edit restrictions. Three work units forecast >400 lines combined; delegate per context backstop and disjoint surfaces. Never migrate a configured shared database or send real email for checks.
 L4. Parent completed the work inline after the worker remained unable to read its skill. Observed RED then GREEN on the CC configuration, both providers and UI. ID validation corrected following independent review: same project ID for ownership and update. Final `npm test`: 242 suites, 2208 passed. `npm run lint`: two existing unused-directive warnings in unrelated files. No live migration or emails.
 L5. Independent checks confirmed the project-ID fix and found a stricter mailbox validation than the user API and a draft reset on wizard back navigation. Corrected in f43893e and e5353f5; the original non-CC PATCH parser is unchanged. The four focused suites passed (48 tests). Delivery boundary if publishing: storage + delivery up to 2077597; subsequent form integration, directory tests and review corrections through e5353f5. No publication requested.
-L6. Final candidate e5353f5: npm test (242 suites, 2208 tests) and npm run build passed. Independent correction probe: 2 failed against old implementation, 48/48 passed on candidate; no remaining blockers. Deployment needs migration 032; not applied here.
+L6. Final candidate e5353f5: npm test (242 suites, 2208 tests) and npm run build passed. Independent correction probe: 2 failed against old implementation, 48/48 passed on candidate; no remaining blockers. Deployment needs migration 032; not applied during implementation. It was subsequently verified and applied once before the production release of 7554130.
+L7. «soy admin bro» clarified the owner-only UI was insufficient. User selected «Sí, permitirlo a los administradores» and added «directivos tambien tienen acceso a todos». No change to recipients, delivery, Drive access, or schema.

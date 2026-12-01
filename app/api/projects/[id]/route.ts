@@ -11,7 +11,7 @@ import {
   hasAnyRole,
   OPERATIONS_ROLES,
   PROJECT_EDIT_ROLES,
-  PROJECT_CREATOR_ROLES,
+  canEditProjectCc,
   PROJECT_SALE_PRICE_VIEW_ROLES,
   PROJECT_VIEW_ROLES,
 } from "@/lib/role-groups";
@@ -147,8 +147,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       const session = cookie ? await decrypt(cookie) : null;
       const project = await getProjectDetail(projectId);
       if (!project) return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
-      if (!hasAnyRole(roleValidation.userRole, PROJECT_CREATOR_ROLES) || !session?.id || project.created_by !== Number(session.id)) {
-        return NextResponse.json({ error: "Solo el dueño del proyecto puede configurar las copias" }, { status: 403 });
+      if (!canEditProjectCc(roleValidation.userRole, session?.id, project.created_by)) {
+        return NextResponse.json({ error: "Solo administración, dirección o el comercial que creó el proyecto pueden configurar las copias" }, { status: 403 });
       }
     }
     if (typeof data.drive_folder_url === "string") {

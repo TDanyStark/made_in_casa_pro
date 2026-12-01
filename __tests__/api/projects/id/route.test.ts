@@ -30,6 +30,7 @@ jest.mock('@/lib/services/projectDriveAccess', () => ({
 import { NextRequest } from 'next/server';
 import { PATCH } from '@/api/projects/[id]/route';
 import { validateApiRole, validateHttpMethod } from '@/lib/services/api-auth';
+import { UserRole } from '@/lib/definitions';
 import { getProjectDetail, updateProject } from '@/lib/queries/projects';
 import { DomainError } from '@/lib/errors';
 import { syncProjectDriveAccess } from '@/lib/services/projectDriveAccess';
@@ -56,6 +57,7 @@ describe('PATCH /api/projects/[id]', () => {
   });
 
   it.each([{ids: [8, 9]}, {ids: []}])('replaces or clears project CC', async ({ids}) => {
+    mockValidateApiRole.mockResolvedValue({isAuthorized:true, userRole:UserRole.COMERCIAL, response:undefined});
     jest.mocked(getProjectDetail).mockResolvedValue({created_by: 77} as never);
     mockUpdateProject.mockResolvedValue({ id: 10 } as never);
     const req = new NextRequest('http://localhost/api/projects/10', {
@@ -74,7 +76,19 @@ describe('PATCH /api/projects/[id]', () => {
     expect(mockUpdateProject).not.toHaveBeenCalled();
   });
 
-  it('does not let another project editor redirect owner mail', async () => {
+  it.each([UserRole.ADMIN, UserRole.DIRECTIVO])('lets role %s edit CC on another owner’s project', async (userRole) => {
+    mockValidateApiRole.mockResolvedValue({isAuthorized:true, userRole, response:undefined});
+    jest.mocked(getProjectDetail).mockResolvedValue({created_by: 78} as never);
+    mockUpdateProject.mockResolvedValue({id:10} as never);
+    const req = new NextRequest('http://localhost/api/projects/10', {
+      method:'PATCH', body:JSON.stringify({cc_user_ids:[9]}),
+    });
+    expect((await callPatch(req)).status).toBe(200);
+    expect(mockUpdateProject).toHaveBeenCalledWith(10, {cc_user_ids:[9]});
+  });
+
+  it.each([UserRole.COMERCIAL, UserRole.FINANCIERO])('does not let another editor with role %s redirect owner mail', async (userRole) => {
+    mockValidateApiRole.mockResolvedValue({isAuthorized:true, userRole, response:undefined});
     jest.mocked(getProjectDetail).mockResolvedValue({created_by: 78} as never);
     const req = new NextRequest('http://localhost/api/projects/10', {
       method: 'PATCH', body: JSON.stringify({cc_user_ids: [9]}),
