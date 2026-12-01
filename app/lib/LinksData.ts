@@ -1,4 +1,4 @@
-import { House, Folder, LayoutList, BookUser, LibraryBig, Users, Settings, CheckSquare, Receipt, MessageSquare } from 'lucide-react';
+import { House, Folder, LayoutList, BookUser, LibraryBig, Users, Settings, CheckSquare, Receipt, Wallet, MessageSquare } from 'lucide-react';
 import { LinksType, UserRole } from './definitions';
 import { COLLECTION_ROUTE, collectionRoles } from './collection-accounts';
 import { ADMIN_ONLY_ROLES, OPERATIONS_ROLES, PROJECT_CREATOR_ROLES, PROJECT_EDIT_ROLES, PROJECT_VIEW_ROLES } from './role-groups';
@@ -46,7 +46,7 @@ export const links: LinksType[] = [
   {
     name: 'Cuentas de cobro',
     route: COLLECTION_ROUTE,
-    icon: Receipt,
+    icon: Wallet,
     roles: collectionRoles
   },
   {

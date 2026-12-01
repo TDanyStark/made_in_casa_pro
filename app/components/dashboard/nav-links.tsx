@@ -166,7 +166,7 @@ export default function NavLinks({ isInternalCollaborator = false }: { isInterna
             <Link
               key={link.name}
               href={link.route}
-              aria-label={isChat ? (unreadChatCount > 0 ? `Chat, ${unreadChatCount} sin leer` : "Chat") : undefined}
+              aria-label={isChat && unreadChatCount > 0 ? `Chat, ${unreadChatCount} sin leer` : link.name}
               className={cn(
                 "flex h-[48px] grow cursor-pointer items-center justify-center gap-4 rounded-md bg-muted p-3 text-base font-normal transition-colors hover:bg-market-purple hover:text-white dark:hover:bg-market-pink/80 dark:hover:text-white md:flex-none md:justify-start md:p-2 md:px-3",
                 {

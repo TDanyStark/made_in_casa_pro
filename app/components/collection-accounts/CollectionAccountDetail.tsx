@@ -118,7 +118,7 @@ function Detail({ id, userId, role }: DetailProps) {
             {!cancelling && transition.isError && <AccountError error={transition.error} />}
             {cancellation && (
               <section aria-labelledby="cancellation-title" className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
-                <h2 id="cancellation-title" className="font-semibold text-destructive">Motivo de la anulación</h2>
+                <h2 id="cancellation-title" className="font-semibold text-foreground">Motivo de la anulación</h2>
                 <p className="whitespace-pre-wrap break-words">{cancellation.reason}</p>
                 {flagged && <p className="text-sm">Tarea señalada: {flagged.title}</p>}
                 <p className="text-sm text-muted-foreground">Anulada por {cancellation.actor.name} · <AccountDate at={cancellation.at} withTime /></p>
