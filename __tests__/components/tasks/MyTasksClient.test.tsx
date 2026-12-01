@@ -4,6 +4,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 let currentSearch = "page=1";
 const mockQueryFns: Record<string, () => Promise<unknown>> = {};
 const mockReplace = jest.fn();
+type MockTasksData = { data: { id: number; status: string }[] };
+let mockTasksUpdater: ((current: MockTasksData) => MockTasksData) | null = null;
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/my-tasks",
@@ -23,8 +25,7 @@ jest.mock("@tanstack/react-query", () => ({
     mockQueryFns[key] = queryFn;
 
     if (key === "my-tasks") {
-      return {
-        data: {
+      const tasksData = {
           data: [
             {
               id: 1,
@@ -67,7 +68,9 @@ jest.mock("@tanstack/react-query", () => ({
           currentPage: 1,
           total: 1,
           dailyReportTime: "18:00",
-        },
+      };
+      return {
+        data: mockTasksUpdater ? mockTasksUpdater(tasksData) : tasksData,
         isLoading: false,
         isError: false,
       };
@@ -97,6 +100,9 @@ jest.mock("@tanstack/react-query", () => ({
   },
   useQueryClient: () => ({
     invalidateQueries: jest.fn(),
+    setQueriesData: (_filters: unknown, updater: (current: MockTasksData) => MockTasksData) => {
+      mockTasksUpdater = updater;
+    },
   }),
 }));
 
@@ -109,7 +115,25 @@ jest.mock("@/components/tasks/TaskValidationDialog", () => ({
 }));
 
 jest.mock("@/components/tasks/TaskCompleteDialog", () => ({
-  TaskCompleteDialog: () => null,
+  TaskCompleteDialog: ({ open, onSuccess }: { open: boolean; onSuccess: () => void }) =>
+    open ? <button onClick={onSuccess}>mock-complete-success</button> : null,
+}));
+
+jest.mock("@/components/tasks/TaskWorkSheet", () => ({
+  TaskWorkSheet: ({
+    task,
+    open,
+    actions,
+  }: {
+    task: { status: string } | null;
+    open: boolean;
+    actions?: React.ReactNode;
+  }) =>
+    open ? (
+      <div data-testid="task-work-sheet" data-status={task?.status}>
+        {actions}
+      </div>
+    ) : null,
 }));
 
 jest.mock("@/components/tasks/TaskHistoryDialog", () => ({
@@ -231,6 +255,7 @@ describe("MyTasksClient", () => {
     jest.setSystemTime(new Date("2026-04-07T19:00:00"));
     window.sessionStorage.clear();
     currentSearch = "page=1";
+    mockTasksUpdater = null;
   });
 
   afterEach(() => {
@@ -340,6 +365,20 @@ describe("MyTasksClient", () => {
     expect(within(dialog).getByRole("heading", { name: "Tarea demo" })).toBeInTheDocument();
     expect(within(dialog).getByText("Desc")).toBeInTheDocument();
     expect(within(dialog).queryByText("Notas de entrega")).not.toBeInTheDocument();
+  });
+
+  it("shows the completed status in the open sheet once the task is completed from it", () => {
+    render(<MyTasksClient />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir detalle de Tarea demo" }));
+    const sheet = screen.getByTestId("task-work-sheet");
+    expect(sheet).toHaveAttribute("data-status", "in_progress");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Completar" }));
+    fireEvent.click(screen.getByRole("button", { name: "mock-complete-success" }));
+
+    const updated = screen.getByTestId("task-work-sheet");
+    expect(updated).toHaveAttribute("data-status", "completed");
+    expect(within(updated).queryByRole("button", { name: "Completar" })).not.toBeInTheDocument();
   });
 
   it("offers Pausar on the in-progress task", () => {

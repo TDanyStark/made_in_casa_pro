@@ -439,6 +439,24 @@ export function MyTasksClient() {
     setSheetTaskId(task.id);
   };
 
+  const closeTaskSheet = () => {
+    setSheetTaskId(null);
+    setSheetTaskSnapshot(null);
+  };
+
+  // Shows a status change at once in the cards and the open sheet. The snapshot
+  // is patched too because the task may leave the filtered list on refetch.
+  const applyTaskStatus = (taskId: number | undefined, status: MyTaskRowPaginated["status"]) => {
+    if (taskId === undefined) return;
+    setSheetTaskSnapshot((prev) => (prev && prev.id === taskId ? { ...prev, status } : prev));
+    queryClient.setQueriesData<MyTasksResponse | undefined>({ queryKey: ["my-tasks"] }, (current) =>
+      current
+        ? { ...current, data: current.data.map((row) => (row.id === taskId ? { ...row, status } : row)) }
+        : current
+    );
+    queryClient.invalidateQueries({ queryKey: ["my-tasks"] });
+  };
+
   const openHistoryDialog = (task: MyTaskRowPaginated) => {
     setTaskForHistory(task);
     setHistoryDialogOpen(true);
@@ -560,7 +578,9 @@ export function MyTasksClient() {
 
         <TaskPauseResumeButton
           task={task}
-          onChanged={() => queryClient.invalidateQueries({ queryKey: ["my-tasks"] })}
+          onChanged={() =>
+            applyTaskStatus(task.id, task.status === "in_progress" ? "paused" : "in_progress")
+          }
         />
 
         {canAct && !isValidation && (
@@ -758,10 +778,7 @@ export function MyTasksClient() {
         task={sheetTask}
         open={sheetTask !== null}
         onOpenChange={(open) => {
-          if (!open) {
-            setSheetTaskId(null);
-            setSheetTaskSnapshot(null);
-          }
+          if (!open) closeTaskSheet();
         }}
         actions={sheetTask ? renderTaskActions(sheetTask) : null}
       />
@@ -1097,9 +1114,7 @@ export function MyTasksClient() {
         }}
         task={validateDialog.task as unknown as ProjectTaskType}
         siblings={validateDialog.siblings as unknown as ProjectTaskType[]}
-        onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ["my-tasks"] });
-        }}
+        onSuccess={() => applyTaskStatus(validateDialog.task?.id, "completed")}
       />
 
       {/* Complete Dialog */}
@@ -1107,9 +1122,7 @@ export function MyTasksClient() {
         open={completeDialogOpen}
         onOpenChange={setCompleteDialogOpen}
         task={taskToComplete as unknown as ProjectTaskType}
-        onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ["my-tasks"] });
-        }}
+        onSuccess={() => applyTaskStatus(taskToComplete?.id, "completed")}
       />
 
       <TaskProgressReportModal
