@@ -11,7 +11,7 @@ project's principal brand. Branch: `feat/delete-brands-projects`.
   "si un proyecto se creo pro erro y no tiene nada asociado que si se pueda borrar si no solo archivar".
   "Nothing associated" (L4) = "Sin trabajo ni dinero": no task started or completed, no quotes,
   no costs, no adjustments, no collection-account items. Pending tasks, chat and notifications
-  are deleted with the project.
+  are deleted with the project. Eligibility for every project is computed from the evidence present at deletion time: «da igual eso se calcula al momento,» (L7). No permanent activity flag or migration.
 - **S3 — Irreversible notice and cleanup.** "si se borra un proyecto es irremplazable pon esa
   notificacion y deberia limpiar todo, menos la carpeta de drive no deberia borrarla".
   Notification history of the project is deleted too (L3). The Drive folder is never touched.
@@ -28,12 +28,12 @@ project's principal brand. Branch: `feat/delete-brands-projects`.
 
 ## Tasks
 
-- [ ] T1 — S1 S2 S3 — backend: `DELETION_ROLES`, guarded `deleteProject`, `DELETE /api/projects/[id]`, tests — worker — commit:
-- [ ] T2 — S1 S6 — backend: `changeProjectBrand`, `PATCH /api/projects/[id]/brand`, tests — worker + parent — commit:
-- [ ] T3 — S1 S4 — backend: `deleteBrand`, deletion-check, `DELETE /api/brands/[id]`, tests — worker — commit:
-- [ ] T4 — S2 S3 S6 S7 — UI: project delete dialog and change-brand control — worker — commit:
-- [ ] T5 — S4 S5 S7 — UI: brand delete dialog with reassignment steps — worker + parent — commit:
-- [ ] T6 — all — README-RESUME.md, independent verification (Risk items 1, 2) — verify — commit:
+- [x] T1 — S1 S2 S3 — backend: `DELETION_ROLES`, guarded `deleteProject`, `DELETE /api/projects/[id]`, tests — worker — commit: `8da1e53` (45 focused + 32 regression tests).
+- [x] T2 — S1 S6 — backend: `changeProjectBrand`, `PATCH /api/projects/[id]/brand`, tests — worker + parent — commit: `7e93740`, `01d5175`, `30092b2` (15 API/query tests + 16 additional-brand checks; consistent lock order).
+- [x] T3 — S1 S4 — backend: `deleteBrand`, deletion-check, `DELETE /api/brands/[id]`, tests — worker — commit: 93ab34d (42 API/query tests)
+- [x] T4 — S2 S3 S6 S7 — UI: project delete dialog and change-brand control — worker — commit: bcbb69e (9 UI tests)
+- [x] T5 — S4 S5 S7 — UI: brand delete dialog with reassignment steps — worker + parent — commit: `aea51d3` (6 interaction tests).
+- [x] T6 — S1–S7 — README-RESUME.md and independent verification (Risk items 1, 2, 4) — verify — `f9e0803` (docs), `8f4bb9c` (test setup). Final: 241 suites / 2,196 tests passed; production build passed; S1–S7 verified. No live database or Drive actions.
 
 ## Log
 
@@ -52,3 +52,5 @@ project's principal brand. Branch: `feat/delete-brands-projects`.
 - **L5** (decision): the brand-delete dialog drives the steps from the client (one
   `PATCH /api/projects/[id]/brand` per project, then `DELETE /api/brands/[id]`) so each step is real
   progress (S7). A partial run leaves valid state and can be retried.
+- **L6** (user): «Permitir el borrado según los datos disponibles». Existing projects use recoverable evidence; new work must remain detectable if a task is reset or deleted. Independent review reproduced the unrecorded-start case and identified a lock inversion between additional-brand replacement and brand deletion; T1 and T2 reopened.
+- **L7** (user, supersedes L6): «da igual eso se calcula al momento,». T1 is accepted against present evidence only; T2 still needs consistent lock order.
