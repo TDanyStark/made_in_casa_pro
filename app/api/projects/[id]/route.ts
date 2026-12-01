@@ -7,8 +7,8 @@ import { validateApiRole, validateHttpMethod } from "@/lib/services/api-auth";
 import { domainErrorResponse } from "@/lib/services/api-errors";
 import { getProjectDetail, updateProject, deleteProject, userCanAccessProject } from "@/lib/queries/projects";
 import {
+  DELETION_ROLES,
   hasAnyRole,
-  LEADERSHIP_ROLES,
   OPERATIONS_ROLES,
   PROJECT_EDIT_ROLES,
   PROJECT_SALE_PRICE_VIEW_ROLES,
@@ -168,14 +168,21 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   const methodValidation = validateHttpMethod(request, ["DELETE"]);
   if (!methodValidation.isValidMethod) return methodValidation.response;
 
-  const roleValidation = await validateApiRole(request, LEADERSHIP_ROLES);
+  const roleValidation = await validateApiRole(request, DELETION_ROLES);
   if (!roleValidation.isAuthorized) return roleValidation.response;
 
   try {
     const { id } = await params;
-    await deleteProject(parseInt(id));
+    const projectId = Number(id);
+    // projects.id is a PostgreSQL SERIAL (signed 32-bit integer).
+    if (!/^[1-9]\d*$/.test(id) || projectId > 2_147_483_647) {
+      return NextResponse.json({ error: "ID de proyecto inválido" }, { status: 400 });
+    }
+    await deleteProject(projectId);
     return NextResponse.json({ success: true });
   } catch (error) {
+    const domain = domainErrorResponse(error);
+    if (domain) return domain;
     console.error("Error deleting project:", error);
     return NextResponse.json({ error: "Error al eliminar proyecto" }, { status: 500 });
   }

@@ -17,6 +17,10 @@ export type DomainErrorCode =
   | "SAME_CLIENT"
   | "CLIENT_NOT_FOUND"
   | "BRAND_NOT_FOUND"
+  | "BRAND_HAS_PROJECTS"
+  | "PROJECT_NOT_FOUND"
+  | "PROJECT_DELETE_CONFLICT"
+  | "PROJECT_BRAND_CHANGED"
   /** Una marca adicional del proyecto pertenece a otro cliente */
   | "BRAND_CLIENT_MISMATCH"
   /** La marca principal se envió también como marca adicional */
@@ -50,6 +54,10 @@ export const DOMAIN_ERROR_STATUS: Record<DomainErrorCode, number> = {
   SAME_CLIENT: 400,
   CLIENT_NOT_FOUND: 404,
   BRAND_NOT_FOUND: 404,
+  BRAND_HAS_PROJECTS: 409,
+  PROJECT_NOT_FOUND: 404,
+  PROJECT_DELETE_CONFLICT: 409,
+  PROJECT_BRAND_CHANGED: 409,
   BRAND_CLIENT_MISMATCH: 400,
   ADDITIONAL_BRAND_IS_PRINCIPAL: 400,
   BRANDS_WITHOUT_SUCCESSOR: 400,

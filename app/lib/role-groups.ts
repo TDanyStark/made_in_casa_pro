@@ -2,6 +2,8 @@ import { UserRole } from "./definitions";
 
 export const ADMIN_ONLY_ROLES: readonly UserRole[] = [UserRole.ADMIN];
 
+export const DELETION_ROLES: readonly UserRole[] = [UserRole.ADMIN, UserRole.DIRECTIVO];
+
 export const DIRECTIVO_SCOPE_ROLES: readonly UserRole[] = [
   UserRole.DIRECTIVO,
   UserRole.FINANCIERO,
