@@ -153,6 +153,18 @@ describe("updateProject", () => {
     expect(updated?.additional_brands).toEqual([{ id: 5, name: "B" }]);
   });
 
+  it("refuses to add a brand promoted to principal while the edit was in flight", async () => {
+    mockExecute.mockResolvedValueOnce(rows([current])).mockResolvedValueOnce(rows([{ id: 5, client_id: 7 }]));
+    mockTransaction.execute.mockImplementation(async ({ sql }: Query) =>
+      rows(sql.includes("RETURNING brand_id") ? [{ brand_id: 5 }] : [])
+    );
+    await expect(updateProject(9, { additional_brand_ids: [5] })).rejects.toMatchObject({
+      code: "ADDITIONAL_BRAND_IS_PRINCIPAL",
+    });
+    expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
+    expect(txSql().join("\n")).not.toContain("INSERT INTO project_brands");
+  });
+
   it("an empty list removes every additional brand", async () => {
     mockExecute.mockResolvedValueOnce(rows([current])).mockResolvedValue(rows([current]));
 

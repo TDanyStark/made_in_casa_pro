@@ -580,7 +580,12 @@ export async function updateProject(
       // transacción: un proyecto no puede quedar con marcas a medio aplicar.
       const transaction = await db.transaction("write");
       try {
-        await transaction.execute({ sql: updateSql, args });
+        // La marca principal pudo cambiar desde la validación previa. El UPDATE
+        // bloquea la fila hasta que también se hayan guardado las adicionales.
+        const updated = await transaction.execute({ sql: `${updateSql} RETURNING brand_id`, args });
+        if (additionalBrandIds.includes(Number(updated.rows[0]?.brand_id))) {
+          throw new DomainError("ADDITIONAL_BRAND_IS_PRINCIPAL", "La marca principal no puede agregarse también como marca adicional");
+        }
         await replaceProjectBrands(transaction, id, additionalBrandIds);
         await transaction.commit();
       } catch (error) {
