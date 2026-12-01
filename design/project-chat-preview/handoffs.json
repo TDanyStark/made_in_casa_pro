@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "01-chat.html",
+  "handoffs": {
+    "01-chat.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-01T15:44:20.721Z",
+      "startedAt": "2026-12-01T15:44:31.799Z",
+      "implementedAt": "2026-12-01T15:46:06.999Z",
+      "note": "Vista real con autor por ID, divisores locales, recarga cada 30 segundos y botón sin perder el borrador."
+    }
+  }
+}

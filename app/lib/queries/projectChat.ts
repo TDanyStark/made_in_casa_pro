@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { UserRole } from "@/lib/definitions";
 
 export type ChatPerson = { id: number; name: string; email: string };
-export type ChatMessage = { id: number; author_name: string; body: string; created_at: string; reply_to: number | null };
+export type ChatMessage = { id: number; author_id: number | null; author_name: string; body: string; created_at: string; reply_to: number | null };
 export type ProjectChat = { messages: ChatMessage[]; people: ChatPerson[] };
 
 export async function getChatPeople(projectId: number, tx: Pick<typeof db, 'execute'> = db): Promise<ChatPerson[]> {
@@ -20,7 +20,7 @@ export async function getChatPeople(projectId: number, tx: Pick<typeof db, 'exec
 
 export async function getChatMessages(projectId: number): Promise<ChatMessage[]> {
   const { rows } = await db.execute({
-    sql: `SELECT id, author_name, body, created_at, reply_to FROM project_chat_messages
+    sql: `SELECT id, author_id, author_name, body, created_at, reply_to FROM project_chat_messages
           WHERE project_id = $1 ORDER BY id`,
     args: [projectId],
   });

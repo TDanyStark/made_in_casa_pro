@@ -111,7 +111,7 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId, openCh
           />
         </TabsContent>
 
-        <TabsContent value="chat" className="mt-6"><ProjectChatTab key={projectId} projectId={projectId} /></TabsContent>
+        <TabsContent value="chat" className="mt-6"><ProjectChatTab key={projectId} projectId={projectId} currentUserId={currentUserId} /></TabsContent>
 
         <TabsContent value="notes" className="mt-6">
           <ProjectNotesEditor

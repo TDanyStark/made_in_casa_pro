@@ -1,7 +1,7 @@
 # Made in Casa Pro
 
 ### Chat por proyecto
-En el detalle del proyecto, **Chat** guarda las actualizaciones con autor y fecha, sin modificar las notas. Puede participar quien tenga acceso al detalle; una invitación para cotizar no basta. Escribe `@` y selecciona por nombre o correo. **Responder** vincula el mensaje y avisa por correo al autor del original. Los enlaces del correo abren la pestaña Chat.
+En el detalle del proyecto, **Chat** guarda las actualizaciones con autor y fecha, sin modificar las notas. Puede participar quien tenga acceso al detalle; una invitación para cotizar no basta. Escribe `@` y selecciona por nombre o correo. **Responder** vincula el mensaje y avisa por correo al autor del original. Los enlaces del correo abren la pestaña Chat. El historial muestra los diez mensajes más recientes, con los propios a la derecha y separadores por día. Mientras el chat está abierto y visible se actualiza cada 30 segundos. **Recargar chat** permite actualizarlo antes sin perder el borrador.
 
 Los avisos pendientes se revisan también cada 15 minutos con GitHub Actions, sin necesidad de abrir el chat. El trabajo de producción usa una identidad temporal de GitHub (OIDC), sin contraseña compartida. No reenvía avisos marcados como enviados y solo contacta a usuarios que aún pueden abrir el proyecto. Si el proveedor aceptó un correo pero no confirmó la entrega antes de una interrupción, el reintento puede duplicarlo.
 

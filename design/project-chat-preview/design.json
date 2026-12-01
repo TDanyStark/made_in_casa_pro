@@ -1,0 +1,5 @@
+{
+  "title": "Chat del proyecto",
+  "brief": "Vista previa del ajuste del chat: ancho máximo de 800 px, historial con desplazamiento y menciones destacadas.",
+  "artboards": [{"file":"01-chat.html","title":"Historial plegable y menciones","tradeoff":"Los diez mensajes recientes tienen prioridad; el historial anterior se abre bajo demanda.","width":1080,"height":860}]
+}

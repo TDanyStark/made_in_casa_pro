@@ -1,19 +1,28 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post } from '@/lib/services/apiService';
 import type { ChatMessage, ProjectChat } from '@/lib/queries/projectChat';
 
-export function ProjectChatTab({ projectId }: { projectId: number }) {
+const RECENT_MESSAGES = 10;
+
+const dayFormat = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' });
+const timeFormat = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' });
+
+export function ProjectChatTab({ projectId, currentUserId }: { projectId: number; currentUserId?: number }) {
   const endpoint = `projects/${projectId}/chat`;
   const [body, setBody] = useState('');
   const [parent, setParent] = useState<ChatMessage | null>(null);
   const [notice, setNotice] = useState('');
+  const [showOlder, setShowOlder] = useState(false);
+  const historyId = useId();
+  const history = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
-  const chat = useQuery({ queryKey: ['project-chat', projectId], refetchInterval: 5000, queryFn: async () => {
+  const chat = useQuery({ queryKey: ['project-chat', projectId], refetchInterval: 30_000, refetchIntervalInBackground: false, queryFn: async () => {
     const res = await get<ProjectChat>(endpoint);
     if (!res.ok || !res.data) throw new Error(res.error || 'No se pudo cargar el chat');
     return res.data;
@@ -23,34 +32,62 @@ export function ProjectChatTab({ projectId }: { projectId: number }) {
     if (!res.ok) throw new Error(res.error || 'No se pudo enviar el mensaje');
     return res.data?.warning;
   }, onSuccess: async warning => {
+    followLatest.current = true;
     setBody(''); setParent(null); setNotice(warning ?? 'Mensaje enviado');
     await chat.refetch();
   } });
 
-  if (!chat.data) return <p role="status">{chat.error?.message || 'Cargando conversación…'}</p>;
+  const latest = chat.data?.messages.at(-1)?.id;
+  useEffect(() => {
+    const el = history.current;
+    if (el && followLatest.current) el.scrollTop = el.scrollHeight;
+  }, [latest]);
+  const reloadButton = <Button type="button" variant="outline" size="sm" onClick={() => void chat.refetch()} disabled={chat.isFetching}>
+    {chat.isFetching ? 'Recargando…' : 'Recargar chat'}
+  </Button>;
+  if (!chat.data) return <div><p role="status">{chat.error?.message || 'Cargando conversación…'}</p>{chat.isError && reloadButton}</div>;
+  const today = new Date().toDateString();
   const { messages, people } = chat.data;
+  const olderCount = Math.max(0, messages.length - RECENT_MESSAGES);
+  const visibleMessages = showOlder ? messages : messages.slice(olderCount);
+  const names = people.map(p => p.name.trim()).filter(Boolean).sort((a, b) => b.length - a.length)
+    .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const email = String.raw`[^\s@(),;:"<>]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`;
+  const mention = new RegExp(String.raw`(?<![^\s¿¡,;:()«“"'])(@(?:${[email, ...names].join('|')}))(?![\p{L}\p{N}_@+-]|\.[\p{L}\p{N}])`, 'iu');
   const byId = new Map(messages.map(message => [message.id, message]));
   const fragment = body.match(/(?:^|\s)@([^\s]*)$/)?.[1];
   const matches = fragment === undefined ? [] : people.filter(p =>
     `${p.name} ${p.email}`.toLowerCase().includes(fragment.toLowerCase())).slice(0, 8);
 
-  return <section aria-label="Chat del proyecto" className="flex flex-col gap-4">
-    <h2 className="text-lg font-semibold">Chat del proyecto</h2>
-    <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto" aria-label="Historial de mensajes">
+  return <section aria-label="Chat del proyecto" className="mx-auto flex w-full min-w-0 max-w-[800px] flex-col gap-4">
+    <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Chat del proyecto</h2>{reloadButton}</header>
+    {chat.isRefetchError && <p role="alert">No se pudo actualizar el chat. Se muestra el último historial cargado.</p>}
+    {olderCount > 0 && <Button type="button" variant="outline" size="sm" className="self-start" aria-controls={historyId} aria-expanded={showOlder}
+      onClick={() => { setShowOlder(!showOlder); if (history.current) history.current.scrollTop = 0; }}>
+      {showOlder ? 'Ocultar anteriores' : `Ver ${olderCount} ${olderCount === 1 ? 'mensaje anterior' : 'mensajes anteriores'}`}
+    </Button>}
+    <div id={historyId} ref={history} onScroll={({ currentTarget: el }) => { followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 16; }} className="flex h-[min(420px,55dvh)] flex-col gap-3 overflow-y-auto" aria-label="Historial de mensajes">
       {!messages.length && <p className="text-muted-foreground">Todavía no hay mensajes. Escribe la primera actualización.</p>}
-      {messages.map(message => {
+      {visibleMessages.map((message, i) => {
+        const at = new Date(message.created_at);
+        const day = at.toDateString();
+        const firstOfDay = !i || day !== new Date(visibleMessages[i - 1].created_at).toDateString();
+        const own = currentUserId != null && message.author_id === currentUserId;
         const original = message.reply_to ? byId.get(message.reply_to) : null;
-        return <article key={message.id} className="group rounded-md border p-3" tabIndex={0}>
+        return <Fragment key={message.id}>
+          {firstOfDay && <h3 className="flex items-center gap-3 text-xs font-semibold text-muted-foreground before:flex-1 before:border-t after:flex-1 after:border-t">{day === today ? 'Hoy' : dayFormat.format(at)}</h3>}
+          <article className={`group min-w-0 max-w-[86%] rounded-md border p-3 ${own ? 'self-end rounded-br-sm bg-muted' : 'self-start rounded-bl-sm'}`} tabIndex={0}>
           <div className="flex flex-wrap items-center gap-2">
-            <strong>{message.author_name}</strong>
-            <time className="text-xs text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleString('es')}</time>
+            <strong>{own ? 'Tú' : message.author_name}</strong>
+            <time className="text-xs text-muted-foreground" dateTime={message.created_at}>{timeFormat.format(at)}</time>
             <Button type="button" size="sm" variant="ghost" disabled={send.isPending}
               className="ml-auto [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
               onClick={() => { setParent(message); input.current?.focus(); }}>Responder</Button>
           </div>
           {original && <blockquote className="truncate border-l-2 pl-2 text-sm text-muted-foreground">En respuesta a {original.author_name}: {original.body}</blockquote>}
-          <p className="whitespace-pre-wrap break-words">{message.body}</p>
-        </article>;
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.body.split(mention).map((part, i) => i % 2 === 0 ? part :
+            <mark key={i} className="box-decoration-clone rounded-full border border-violet-400 bg-violet-50 px-1.5 font-medium text-violet-900 dark:border-violet-400 dark:bg-violet-200 dark:text-violet-950">{part}</mark>)}</p>
+        </article></Fragment>;
       })}
     </div>
     <form className="flex flex-col gap-2" onSubmit={e => { e.preventDefault(); if (body.trim() && !send.isPending) { setNotice(''); send.mutate(); } }}>
