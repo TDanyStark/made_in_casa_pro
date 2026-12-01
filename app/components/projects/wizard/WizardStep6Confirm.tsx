@@ -41,11 +41,12 @@ interface DriveResult {
 interface Props {
   state: WizardState;
   onBack: () => void;
+  ccIds: number[];
+  onCcChange: (ids: number[]) => void;
 }
 
-export function WizardStep6Confirm({ state, onBack }: Props) {
+export function WizardStep6Confirm({ state, onBack, ccIds, onCcChange }: Props) {
   const router = useRouter();
-  const [ccIds, setCcIds] = useState<number[]>([]);
   const [notes, setNotes] = useState(state.notes);
   const [submitting, setSubmitting] = useState(false);
   const [currentAction, setCurrentAction] = useState("");
@@ -268,7 +269,7 @@ export function WizardStep6Confirm({ state, onBack }: Props) {
 
   return (
     <div className="space-y-6">
-      <ProjectNotificationCc ownerId={state.created_by} value={ccIds} onChange={setCcIds} disabled={submitting} />
+      <ProjectNotificationCc ownerId={state.created_by} value={ccIds} onChange={onCcChange} disabled={submitting} />
       {/* Optional manual Drive folder URL */}
       <div className="space-y-2">
         <label htmlFor="drive-folder-url" className="text-sm font-medium">

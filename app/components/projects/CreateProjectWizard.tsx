@@ -1,7 +1,7 @@
 "use client";
 
 import { useProjectWizard } from "@/hooks/useProjectWizard";
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { get } from "@/lib/services/apiService";
 import { ProjectPreviewCard } from "./ProjectPreviewCard";
@@ -26,6 +26,8 @@ const STEPS = [
 
 export function CreateProjectWizard() {
   const { state, update, currentStep, next, prev, goTo } = useProjectWizard();
+
+  const [ccIds, setCcIds] = useState<number[]>([]);
 
   // Get current user session for created_by name in wizard
   const { data: me } = useQuery({
@@ -65,7 +67,7 @@ export function CreateProjectWizard() {
       case 4:
         return <WizardStep5Campaign state={state} onNext={handleNext} onBack={prev} />;
       case 5:
-        return <WizardStep6Confirm state={state} onBack={prev} />;
+        return <WizardStep6Confirm state={state} onBack={prev} ccIds={ccIds} onCcChange={setCcIds} />;
       default:
         return null;
     }

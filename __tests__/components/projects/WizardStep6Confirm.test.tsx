@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { WizardStep6Confirm } from '@/components/projects/wizard/WizardStep6Confirm';
+import { CreateProjectWizard } from '@/components/projects/CreateProjectWizard';
+import { renderWithQueryClient } from '../queryTestUtils';
 import { normalizeProjectDateTime } from '@/lib/utils/project-date-time';
 
 const mockPush = jest.fn();
@@ -47,6 +49,17 @@ jest.mock('sonner', () => ({
   },
 }));
 
+jest.mock('@/components/projects/ProjectPreviewCard', () => ({ ProjectPreviewCard: () => null }));
+jest.mock('@/components/projects/wizard/WizardStep1Basics', () => ({ WizardStep1Basics: (props: {onNext: (s: typeof baseState) => void}) => mockAdvance(props) }));
+jest.mock('@/components/projects/wizard/WizardStep2Manager', () => ({ WizardStep2Manager: (props: {onNext: (s: typeof baseState) => void}) => mockAdvance(props) }));
+jest.mock('@/components/projects/wizard/WizardStep3Products', () => ({ WizardStep3Products: (props: {onNext: (s: typeof baseState) => void}) => mockAdvance(props) }));
+jest.mock('@/components/projects/wizard/WizardStep4Tasks', () => ({ WizardStep4Tasks: (props: {onNext: (s: typeof baseState) => void}) => mockAdvance(props) }));
+jest.mock('@/components/projects/wizard/WizardStep5Campaign', () => ({ WizardStep5Campaign: (props: {onNext: (s: typeof baseState) => void}) => mockAdvance(props) }));
+
+function mockAdvance({onNext}: {onNext: (s: typeof baseState) => void}) {
+  return <button onClick={() => onNext(baseState)}>Siguiente prueba</button>;
+}
+
 const baseState = {
   title: 'Proyecto metadata',
   brand_id: 2,
@@ -84,13 +97,18 @@ describe('WizardStep6Confirm', () => {
 
   it('includes selected CC users in the initial project creation', async () => {
     const user = userEvent.setup();
-    mockGet.mockResolvedValueOnce({ok:true,data:{data:[{id:8,name:'Sara'},{id:9,name:'Luz'}]}});
     mockPost.mockResolvedValueOnce({ok:true,data:{projectFolderId:'folder',projectFolderUrl:'https://drive.test/folder'}})
       .mockResolvedValueOnce({ok:true,data:{id:44}}).mockResolvedValueOnce({ok:true,data:{}});
-    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    mockGet.mockReset().mockImplementation(async (endpoint: string) => ({
+      ok:true, data:endpoint === 'me' ? {id:4,name:'Ana'} : {data:[{id:8,name:'Sara'},{id:9,name:'Luz'}]},
+    }));
+    renderWithQueryClient(<CreateProjectWizard />);
+    for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', {name:'Siguiente prueba'}));
     await user.click(screen.getByRole('button', {name:/copias de correo/i}));
     await user.click(await screen.findByRole('checkbox',{name:'Sara'}));
     await user.click(screen.getByRole('checkbox',{name:'Luz'}));
+    await user.click(screen.getByRole('button',{name:/atrás/i}));
+    await user.click(screen.getByRole('button',{name:'Siguiente prueba'}));
     await user.click(screen.getByRole('button', {name:/crear proyecto/i}));
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('projects',expect.objectContaining({cc_user_ids:[8,9]})));
   });
@@ -103,7 +121,7 @@ describe('WizardStep6Confirm', () => {
 
     const user = userEvent.setup();
 
-    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
 
     await user.click(screen.getByRole('button', { name: /crear proyecto/i }));
 
@@ -155,7 +173,7 @@ describe('WizardStep6Confirm', () => {
 
     const user = userEvent.setup();
 
-    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
 
     await user.click(screen.getByRole('button', { name: /crear proyecto/i }));
 
@@ -177,7 +195,7 @@ describe('WizardStep6Confirm', () => {
     mockPost.mockResolvedValueOnce({ ok: true, data: { id: 44 } });
 
     const user = userEvent.setup();
-    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
 
     const urlInput = screen.getByPlaceholderText(/drive.google.com/i);
     await user.type(urlInput, 'https://drive.google.com/drive/folders/existing-id');
@@ -198,7 +216,7 @@ describe('WizardStep6Confirm', () => {
 
   it('invalid Drive URL blocks submission until fixed or cleared', async () => {
     const user = userEvent.setup();
-    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
 
     const urlInput = screen.getByPlaceholderText(/drive.google.com/i);
     const confirmButton = screen.getByRole('button', { name: /crear proyecto/i });
@@ -275,7 +293,7 @@ describe('WizardStep6Confirm — task notifications', () => {
 
   async function submit() {
     const user = userEvent.setup();
-    render(<WizardStep6Confirm state={customizedState} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={customizedState} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
     // Paste an existing folder so the Drive creation step is skipped.
     await user.type(screen.getByPlaceholderText(/drive.google.com/i), 'https://drive.google.com/drive/folders/existing-id');
     await user.click(screen.getByRole('button', { name: /crear proyecto/i }));
@@ -305,7 +323,7 @@ describe('WizardStep6Confirm — task notifications', () => {
       url === 'projects' ? { ok: true, data: { id: 44 } } : { ok: true, data: {} }
     );
     const user = userEvent.setup();
-    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
     await user.type(screen.getByPlaceholderText(/drive.google.com/i), 'https://drive.google.com/drive/folders/existing-id');
     await user.click(screen.getByRole('button', { name: /crear proyecto/i }));
 
@@ -342,7 +360,7 @@ describe('WizardStep6Confirm — task notifications', () => {
       url === 'projects' ? { ok: false, error: 'no se pudo' } : { ok: true, data: {} }
     );
     const user = userEvent.setup();
-    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={baseState} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
     await user.type(screen.getByPlaceholderText(/drive.google.com/i), 'https://drive.google.com/drive/folders/existing-id');
     await user.click(screen.getByRole('button', { name: /crear proyecto/i }));
 
@@ -358,7 +376,7 @@ describe('WizardStep6Confirm — task notifications', () => {
       .mockResolvedValueOnce({ ok: true, data: {} });
     const user = userEvent.setup();
 
-    render(<WizardStep6Confirm state={{ ...baseState, additional_brands: [{ id: 5, name: 'B' }, { id: 6, name: 'C' }] }} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={{ ...baseState, additional_brands: [{ id: 5, name: 'B' }, { id: 6, name: 'C' }] }} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
     await user.click(screen.getByRole('button', { name: /crear proyecto/i }));
 
     await waitFor(() => {
@@ -379,7 +397,7 @@ describe('WizardStep6Confirm — task notifications', () => {
       .mockResolvedValueOnce({ ok: true, data: {} });
     const user = userEvent.setup();
 
-    render(<WizardStep6Confirm state={{ ...baseState, sale_price: typed }} onBack={jest.fn()} />);
+    render(<WizardStep6Confirm state={{ ...baseState, sale_price: typed }} onBack={jest.fn()} ccIds={[]} onCcChange={jest.fn()} />);
     await user.click(screen.getByRole('button', { name: /crear proyecto/i }));
 
     await waitFor(() => {
