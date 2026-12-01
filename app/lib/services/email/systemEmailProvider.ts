@@ -66,6 +66,7 @@ export class SystemEmailProvider implements EmailProvider {
     const mailOptions: Parameters<typeof transport.sendMail>[0] = {
       from: { name: cleanDisplayName(from.name), address: from.email },
       to: toName ? { name: toName, address: message.to.email } : message.to.email,
+      ...(message.cc?.length ? { cc: message.cc } : {}),
       subject: message.subject,
       html: message.html,
       text: message.text ?? stripHtml(message.html),

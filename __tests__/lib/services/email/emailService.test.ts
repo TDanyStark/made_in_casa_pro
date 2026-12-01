@@ -34,6 +34,8 @@ jest.mock("@/lib/services/email/systemEmailProvider", () => ({
   getSystemFrom: jest.fn().mockReturnValue({ email: "notificaciones@mic.com", name: "Made in Casa" }),
 }));
 
+jest.mock("@/lib/queries/projectNotificationCc", () => ({ getProjectOwnerCcEmails: jest.fn(async () => []) }));
+import { getProjectOwnerCcEmails } from "@/lib/queries/projectNotificationCc";
 import { sendEmail } from "@/lib/services/email/emailService";
 import { getUserEmailConnection } from "@/lib/queries/userEmailConnections";
 import {
@@ -79,6 +81,15 @@ describe("sendEmail()", () => {
     mockMarkFailed.mockResolvedValue(undefined);
     mockGetOrCreateThread.mockResolvedValue(baseThread);
     (updateThreadExternalIds as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it("resolves current project CC for the actual primary recipient before sending", async () => {
+    const resolve = jest.mocked(getProjectOwnerCcEmails).mockResolvedValueOnce(["copy@example.com"]);
+    const send = jest.fn().mockResolvedValue({});
+    (SystemEmailProvider as jest.Mock).mockImplementationOnce(() => ({send}));
+    await sendEmail({message: baseMessage, eventId: 10, projectId: 25, recipientUserId: 8});
+    expect(resolve).toHaveBeenCalledWith(25, 8, baseMessage.to.email);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({message: {...baseMessage, cc:["copy@example.com"]}}));
   });
 
   it("uses Gmail provider when senderUserId has a connected account", async () => {

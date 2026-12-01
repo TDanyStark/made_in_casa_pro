@@ -82,6 +82,16 @@ describe("GmailEmailProvider", () => {
     expect(result.messageId).toBe("gmail-msg-id");
   });
 
+  it("sends CC as a visible MIME header", async () => {
+    const { __sendMock } = jest.requireMock("googleapis");
+    await new GmailEmailProvider(7).send({
+      from: {email:"sender@example.com",name:"Remitente"},
+      message: {to:{email:"owner@example.com"}, subject:"Proyecto", html:"Hola", cc:["one@example.com","two@example.com"]},
+    });
+    const raw = Buffer.from(__sendMock.mock.calls[0][0].requestBody.raw, "base64url").toString();
+    expect(raw.split("\r\n\r\n")[0].split("\r\n")).toContain("Cc: one@example.com, two@example.com");
+  });
+
   it("passes threadId to reply into an existing Gmail thread", async () => {
     const { google, __sendMock } = await import("googleapis") as never as {
       google: never;

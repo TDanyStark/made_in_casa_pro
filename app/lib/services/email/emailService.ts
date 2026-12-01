@@ -1,3 +1,4 @@
+import { getProjectOwnerCcEmails } from "@/lib/queries/projectNotificationCc";
 import { getUserEmailConnection } from "@/lib/queries/userEmailConnections";
 import {
   claimNotificationDelivery,
@@ -14,7 +15,7 @@ import {
 import { GmailEmailProvider } from "./gmailEmailProvider";
 import { SystemEmailProvider, getSystemFrom } from "./systemEmailProvider";
 import { notifLog } from "@/lib/services/notificationLogger";
-import type { SendEmailOptions, SendResult, ThreadContext } from "./emailTypes";
+import type { EmailMessage, SendEmailOptions, SendResult, ThreadContext } from "./emailTypes";
 
 // ---------------------------------------------------------------------------
 // emailService — unified email dispatcher
@@ -27,6 +28,12 @@ import type { SendEmailOptions, SendResult, ThreadContext } from "./emailTypes";
 // Records every attempt in notification_deliveries (one row per event+recipient).
 // Updates project_email_threads with gmail_thread_id / root_message_id.
 // ---------------------------------------------------------------------------
+
+async function withProjectCopies(message: EmailMessage, projectId?: number | null, recipientId?: number | null): Promise<EmailMessage> {
+  if (!projectId || !recipientId) return message;
+  const cc = await getProjectOwnerCcEmails(projectId, recipientId, message.to.email);
+  return cc.length ? { ...message, cc } : message;
+}
 
 export async function sendEmail(opts: SendEmailOptions): Promise<SendResult> {
   const {
@@ -120,7 +127,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendResult> {
 
     const result = await provider.send({
       from: { email: senderEmail!, name: senderName! },
-      message,
+      message: await withProjectCopies(message, projectId, recipientUserId),
       thread: resolvedThread,
     });
 
@@ -250,7 +257,7 @@ export async function resendExistingDelivery(
 
     const result = await provider.send({
       from: { email: senderEmail!, name: senderName! },
-      message,
+      message: await withProjectCopies(message, opts?.projectId, delivery.recipient_user_id),
       thread: resolvedThread,
     });
 

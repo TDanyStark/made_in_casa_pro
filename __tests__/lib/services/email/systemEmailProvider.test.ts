@@ -63,6 +63,16 @@ describe("SystemEmailProvider", () => {
     expect(result.gmailThreadId).toBeNull();
   });
 
+  it("passes visible copies to SMTP without replacing the owner", async () => {
+    await new SystemEmailProvider().send({
+      from:{email:"sender@example.com",name:"Remitente"},
+      message:{to:{email:"owner@example.com"}, subject:"Proyecto", html:"Hola", cc:["one@example.com","two@example.com"]},
+    });
+    expect(getTransport().sendMail).toHaveBeenCalledWith(expect.objectContaining({
+      to:"owner@example.com", cc:["one@example.com","two@example.com"],
+    }));
+  });
+
   it("adds In-Reply-To and References headers when a thread has rootMessageId", async () => {
     const provider = new SystemEmailProvider();
 

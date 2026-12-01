@@ -49,6 +49,7 @@ function formatAddress(email: string, name?: string | null): string {
 function buildRfc822Message({
   from,
   to,
+  cc,
   subject,
   html,
   text,
@@ -58,6 +59,7 @@ function buildRfc822Message({
 }: {
   from: string;
   to: string;
+  cc?: string[];
   subject: string;
   html: string;
   text: string;
@@ -70,6 +72,7 @@ function buildRfc822Message({
   const lines: string[] = [
     `From: ${from}`,
     `To: ${to}`,
+    ...(cc?.length ? [`Cc: ${cc.join(", ")}`] : []),
     `Subject: ${encodeRfc2047(subject)}`,
     `MIME-Version: 1.0`,
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
@@ -152,6 +155,7 @@ export class GmailEmailProvider implements EmailProvider {
     const raw = buildRfc822Message({
       from: fromAddress,
       to: toAddress,
+      cc: message.cc,
       subject: message.subject,
       html: message.html,
       text,

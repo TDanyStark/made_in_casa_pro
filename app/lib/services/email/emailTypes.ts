@@ -13,6 +13,7 @@ export interface EmailRecipient {
 
 export interface EmailMessage {
   to: EmailRecipient;
+  cc?: string[];
   subject: string;
   html: string;
   /** Plain-text fallback. Auto-derived from html when omitted. */
