@@ -14,8 +14,8 @@ S3. Alcance elegido por el usuario: «Todo lo propuesto» — «Las ~20 métrica
 
 ## Tasks
 T1 [S2,S3] Registro de métricas, consultas y endpoint `GET /api/dashboard/[metric]` con tests — inline — completado (`ed069f9`)
-T2 [S1,S2,S3] Cajas con carga independiente (React Query) y página por rol, con tests — inline — completado (commit 2)
-T3 [S1] README-RESUME, suite completa, lint y tipos — inline — completado (commit 2)
+T2 [S1,S2,S3] Cajas con carga independiente (React Query) y página por rol, con tests — inline — completado (`77d604d`)
+T3 [S1] README-RESUME, suite completa, lint y tipos — inline — completado (`77d604d`)
 
 ## Log
 L1. Necesito en la pagina de inicio muestre metricas que puedan ser de valor a cada uno de los roles de mi app, que me sugieres? con l;os datos actuales debe cargar por api cada caja para que vaya cargando segun responda el servidor
