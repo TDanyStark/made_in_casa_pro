@@ -188,13 +188,13 @@ vincularse a **marcas asociadas** en `project_brands` (migración
 
 ### Archivar o eliminar un proyecto
 
-Archiva el proyecto si necesitas conservar su historial. **Solo un administrador o directivo** puede eliminarlo definitivamente desde el detalle, y solo después de archivarlo. Al confirmar, la API comprueba los datos actuales: si quedan tareas o movimientos que indiquen trabajo iniciado, un precio de venta, cotizaciones, costos, ajustes posteriores a la versión inicial o tareas incluidas en cuentas de cobro, el proyecto debe permanecer archivado. No se reconstruyen tareas ni movimientos que ya se hayan eliminado.
+Archiva el proyecto si necesitas conservar su historial. Cuando el proyecto está archivado, **solo los administradores y directivos** ven la papelera junto al selector de estado. La papelera abre la confirmación de borrado. Al confirmar, la API comprueba los datos actuales: si quedan tareas o movimientos que indiquen trabajo iniciado, un precio de venta, cotizaciones, costos, ajustes posteriores a la versión inicial o tareas incluidas en cuentas de cobro, el proyecto debe permanecer archivado. No se reconstruyen tareas ni movimientos que ya se hayan eliminado.
 
 Si confirmas la eliminación de un proyecto sin actividad, se borran sus tareas pendientes, chat y registros de notificaciones. **La carpeta de Google Drive, sus archivos y los correos ya enviados no se borran.**
 
 ### Cambiar o eliminar una marca
 
-Desde el detalle del proyecto, un administrador o directivo puede elegir otra marca principal **del mismo cliente**. El gerente actual pasa a ser el de la nueva marca. El gerente de creación y la carpeta de Drive no cambian. Si la nueva marca figuraba como adicional, deja de estar duplicada.
+En **Información → Marcas** del proyecto, un administrador o directivo puede elegir otra marca principal **del mismo cliente**. El gerente actual pasa a ser el de la nueva marca. El gerente de creación y la carpeta de Drive no cambian. Si la nueva marca figuraba como adicional, deja de estar duplicada.
 
 Desde el detalle de la marca, **Eliminar marca** muestra los proyectos que la usan como principal, incluidos los archivados. Elige una marca de destino para reasignarlos antes de eliminarla. El diálogo indica qué proyecto está procesando. Si se interrumpe, las reasignaciones completadas se conservan y la marca no se elimina mientras queden proyectos pendientes. Los proyectos que solo tenían esa marca como adicional no se eliminan: pierden ese vínculo.
 

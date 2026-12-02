@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ExternalLink, HardDrive, User } from "lucide-react";
@@ -28,9 +29,10 @@ const STATUS_OPTIONS: { value: ProjectStatus; label: string }[] = [
 
 interface Props {
   project: ProjectDetailType;
+  deleteAction?: ReactNode;
 }
 
-export function ProjectHeader({ project }: Props) {
+export function ProjectHeader({ project, deleteAction }: Props) {
   const queryClient = useQueryClient();
 
   const refreshProjectQueries = () => {
@@ -117,6 +119,7 @@ export function ProjectHeader({ project }: Props) {
               ))}
             </SelectContent>
           </Select>
+          {deleteAction}
         </div>
       </div>
 

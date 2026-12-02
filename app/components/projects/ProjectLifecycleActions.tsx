@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Select from "react-select";
 import { toast } from "sonner";
@@ -175,41 +175,46 @@ function ChangeProjectBrandDialog({
   );
 }
 
-export function ProjectLifecycleActions({ project }: { project: ProjectDetailType }) {
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [expectedBrandId, setExpectedBrandId] = useState<number | null>(null);
-  const isArchived = project.status === "archived";
+export function DeleteProjectAction({ project }: { project: ProjectDetailType }) {
+  const [open, setOpen] = useState(false);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <AlertDialog
-        open={expectedBrandId !== null}
-        onOpenChange={(open) => setExpectedBrandId(open ? project.brand_id : null)}
-      >
-        <AlertDialogTrigger asChild>
-          <Button type="button" size="sm" variant="outline">Cambiar marca principal</Button>
-        </AlertDialogTrigger>
-        {expectedBrandId !== null && (
-          <ChangeProjectBrandDialog
-            project={project}
-            expectedBrandId={expectedBrandId}
-            onClose={() => setExpectedBrandId(null)}
-          />
-        )}
-      </AlertDialog>
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogTrigger asChild>
-          <Button type="button" size="sm" variant="destructive" disabled={!isArchived}>
-            Eliminar proyecto
-          </Button>
-        </AlertDialogTrigger>
-        {deleteOpen && <DeleteProjectDialog project={project} onClose={() => setDeleteOpen(false)} />}
-      </AlertDialog>
-      {!isArchived && (
-        <p className="text-sm text-muted-foreground">
-          Para eliminar el proyecto, primero cambia su estado a Archivado.
-        </p>
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger asChild>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Eliminar proyecto"
+          title="Eliminar proyecto"
+          className="text-muted-foreground hover:text-destructive"
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
+      </AlertDialogTrigger>
+      {open && <DeleteProjectDialog project={project} onClose={() => setOpen(false)} />}
+    </AlertDialog>
+  );
+}
+
+export function ChangeProjectBrandAction({ project }: { project: ProjectDetailType }) {
+  const [expectedBrandId, setExpectedBrandId] = useState<number | null>(null);
+
+  return (
+    <AlertDialog
+      open={expectedBrandId !== null}
+      onOpenChange={(open) => setExpectedBrandId(open ? project.brand_id : null)}
+    >
+      <AlertDialogTrigger asChild>
+        <Button type="button" size="sm" variant="outline">Cambiar marca principal</Button>
+      </AlertDialogTrigger>
+      {expectedBrandId !== null && (
+        <ChangeProjectBrandDialog
+          project={project}
+          expectedBrandId={expectedBrandId}
+          onClose={() => setExpectedBrandId(null)}
+        />
       )}
-    </div>
+    </AlertDialog>
   );
 }

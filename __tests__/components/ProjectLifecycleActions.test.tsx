@@ -8,18 +8,21 @@ import { useRouter } from "next/navigation";
 
 jest.mock("lucide-react", () => new Proxy({}, {
   get: (_, iconName: string) => {
-    const MockIcon = (props: React.ComponentProps<"svg">) => <svg {...props} />;
+    const MockIcon = (props: React.ComponentProps<"svg">) => <svg data-icon={String(iconName)} {...props} />;
     MockIcon.displayName = String(iconName);
     return MockIcon;
   },
 }));
 jest.mock("@/lib/services/apiService", () => ({ get: jest.fn(), patch: jest.fn(), del: jest.fn() }));
+jest.mock("@/components/brands/AdditionalBrandsSelect", () => ({ AdditionalBrandsSelect: () => null }));
 jest.mock("@/components/input/EditableText", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/projects/ProjectAdjustmentsTab", () => ({ ProjectAdjustmentsTab: () => null }));
-jest.mock("@/components/projects/ProjectBrandsCard", () => ({ ProjectBrandsCard: () => null }));
 jest.mock("@/components/projects/ProjectChatTab", () => ({ ProjectChatTab: () => null }));
+jest.mock("@/components/projects/ProjectCoManagersTab", () => ({ ProjectCoManagersTab: () => null }));
 jest.mock("@/components/projects/ProjectCostsTab", () => ({ ProjectCostsTab: () => null }));
 jest.mock("@/components/projects/ProjectFinancialCards", () => ({ ProjectFinancialCards: () => null }));
+jest.mock("@/components/projects/ProjectInfoTab", () => ({ ProjectInfoTab: () => null }));
+jest.mock("@/components/projects/ProjectManagerCard", () => ({ ProjectManagerCard: () => null }));
 jest.mock("@/components/projects/ProjectNotesEditor", () => ({ ProjectNotesEditor: () => null }));
 jest.mock("@/components/projects/ProjectSalePrice", () => ({ ProjectSalePrice: () => null }));
 
@@ -77,17 +80,46 @@ function renderDetail(userRole: UserRole = UserRole.ADMIN, status = "archived") 
 
 const changeBrand = "Cambiar marca principal";
 const deleteProject = "Eliminar proyecto";
+const infoTab = "Información";
 
-it.each([UserRole.ADMIN, UserRole.DIRECTIVO])("shows the new actions for role %s (S1)", (role) => {
+it.each([UserRole.ADMIN, UserRole.DIRECTIVO])("puts the archived project's trash button next to the status selector for role %s (S1/S2)", (role) => {
   renderDetail(role);
-  expect(screen.getByRole("button", { name: changeBrand })).toBeEnabled();
-  expect(screen.getByRole("button", { name: deleteProject })).toBeEnabled();
+  const status = screen.getByRole("combobox");
+  const trash = screen.getByRole("button", { name: deleteProject });
+  expect(status.nextElementSibling).toBe(trash);
+  expect(trash).toBeEnabled();
+  expect(trash).toHaveAttribute("data-variant", "ghost");
+  expect(trash).toHaveAttribute("data-size", "icon-sm");
+  expect(trash).toHaveTextContent(/^$/);
+  expect(trash.querySelector("svg")).toHaveAttribute("data-icon", "Trash2");
+  expect(trash.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  expect(mockGet).not.toHaveBeenCalled();
+});
+
+it("shows the secondary brand action only in Información's Marcas card (S1)", async () => {
+  const { user } = renderDetail(UserRole.ADMIN, "completed");
+  expect(screen.queryByRole("button", { name: changeBrand })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("tab", { name: infoTab }));
+
+  const info = within(screen.getByRole("tabpanel", { name: infoTab }));
+  const brands = within(info.getByRole("region", { name: "Marcas" }));
+  const trigger = brands.getByRole("button", { name: changeBrand });
+  expect(trigger).toBeVisible();
+  expect(trigger).toBeEnabled();
+  expect(trigger).toHaveAttribute("data-variant", "outline");
+  expect(screen.getByRole("button", { name: changeBrand })).toBe(trigger);
+  expect(brands.getByRole("button", { name: "Guardar marcas" })).toBeDisabled();
   expect(mockGet).not.toHaveBeenCalled();
 });
 
 it.each([UserRole.FINANCIERO, UserRole.COMERCIAL, UserRole.COLABORADOR])(
-  "does not offer either action to role %s (S1)", (role) => {
-    renderDetail(role);
+  "does not offer either action to role %s (S1)", async (role) => {
+    const { user } = renderDetail(role);
+    if (role === UserRole.COLABORADOR) {
+      expect(screen.queryByRole("tab", { name: infoTab })).not.toBeInTheDocument();
+    } else {
+      await user.click(screen.getByRole("tab", { name: infoTab }));
+    }
     expect(screen.queryByRole("button", { name: changeBrand })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: deleteProject })).not.toBeInTheDocument();
     expect(mockGet).not.toHaveBeenCalled();
@@ -96,20 +128,21 @@ it.each([UserRole.FINANCIERO, UserRole.COMERCIAL, UserRole.COLABORADOR])(
   }
 );
 
-it("requires archiving and reuses the existing status selector (S2)", async () => {
+it("hides the trash button and old instructions until the project is archived using the existing selector (S2)", async () => {
   const { user } = renderDetail(UserRole.ADMIN, "active");
-  expect(screen.getByRole("button", { name: deleteProject })).toBeDisabled();
-  expect(screen.getByText("Para eliminar el proyecto, primero cambia su estado a Archivado.")).toBeVisible();
+  expect(screen.queryByText("Para eliminar el proyecto, primero cambia su estado a Archivado.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: deleteProject })).not.toBeInTheDocument();
   expect(mockDel).not.toHaveBeenCalled();
 
   mockPatch.mockResolvedValueOnce({ ok: true, status: 200 });
   mockGet.mockResolvedValueOnce({ ok: true, status: 200, data: project });
-  screen.getByRole("combobox").focus();
+  const status = screen.getByRole("combobox");
+  status.focus();
   await user.keyboard("{ArrowDown}");
   await user.click(await screen.findByRole("option", { name: "Archivado" }));
 
   expect(mockPatch).toHaveBeenCalledWith("projects/6", { status: "archived" });
-  expect(screen.getByRole("button", { name: deleteProject })).toBeEnabled();
+  expect(status.nextElementSibling).toBe(await screen.findByRole("button", { name: deleteProject }));
   expect(mockDel).not.toHaveBeenCalled();
 });
 
@@ -152,6 +185,7 @@ it("confirms permanent deletion, shows progress and conflict, then invalidates t
 });
 
 async function chooseBrand(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("tab", { name: infoTab }));
   await user.click(screen.getByRole("button", { name: changeBrand }));
   const dialog = within(screen.getByRole("alertdialog", { name: changeBrand }));
   await user.click(dialog.getByRole("combobox", { name: "Nueva marca principal" }));
@@ -183,9 +217,10 @@ it("changes to another brand of the same client, explains the effects and refres
   const updated = { ...project, brand_id: 2, brand_name: "Marca alternativa", manager_name: "Bea", additional_brands: [] };
   mockGet.mockResolvedValueOnce({ ok: true, status: 200, data: updated });
   finishChange({ ok: true, status: 200 });
-  expect(await screen.findByText("Bea")).toBeVisible();
-  expect(screen.getByText("Marca alternativa")).toBeVisible();
-  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(screen.getByText("Bea")).toBeVisible();
+  const brands = within(screen.getByRole("region", { name: "Marcas" }));
+  expect(brands.getByText("Marca alternativa")).toBeVisible();
   expect(queryClient.getQueryData(["project", 6])).toEqual(updated);
   expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
   expect(mockReplace).not.toHaveBeenCalled();

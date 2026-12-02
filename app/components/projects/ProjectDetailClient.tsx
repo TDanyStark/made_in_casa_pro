@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { get } from "@/lib/services/apiService";
 import { ProjectDetailType, UserRole } from "@/lib/definitions";
 import { ProjectHeader } from "./ProjectHeader";
-import { ProjectLifecycleActions } from "./ProjectLifecycleActions";
+import { ChangeProjectBrandAction, DeleteProjectAction } from "./ProjectLifecycleActions";
 import { ProjectQuotesTab } from "./ProjectQuotesTab";
 import { ProjectChatTab } from "./ProjectChatTab";
 import { ProjectNotesEditor } from "./ProjectNotesEditor";
@@ -43,6 +43,7 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId, openCh
   const canViewFinancials = PROJECT_FINANCIALS_VIEW_ROLES.includes(userRole);
   const canEditSalePrice = PROJECT_SALE_PRICE_EDIT_ROLES.includes(userRole);
   const canViewInfo = userRole !== UserRole.COLABORADOR;
+  const canManageLifecycle = DELETION_ROLES.includes(userRole);
 
   const { data: project, isLoading, isError } = useQuery({
     queryKey: ["project", projectId],
@@ -83,10 +84,12 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId, openCh
 
   return (
     <div className="space-y-8">
-      <ProjectHeader project={project} />
-      {DELETION_ROLES.includes(userRole) && (
-        <ProjectLifecycleActions key={project.id} project={project} />
-      )}
+      <ProjectHeader
+        project={project}
+        deleteAction={canManageLifecycle && project.status === "archived" ? (
+          <DeleteProjectAction key={project.id} project={project} />
+        ) : null}
+      />
 
       <ProjectSalePrice projectId={projectId} salePrice={project.sale_price} canEdit={canEditSalePrice} />
 
@@ -156,7 +159,13 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId, openCh
               canEdit={canEdit && project.status !== 'completed'}
             />
             {/* Las marcas asociadas se pueden editar incluso con el proyecto completado */}
-            <ProjectBrandsCard project={project} canEdit={canEdit} />
+            <ProjectBrandsCard
+              project={project}
+              canEdit={canEdit}
+              changePrimaryBrandAction={canManageLifecycle ? (
+                <ChangeProjectBrandAction key={project.id} project={project} />
+              ) : null}
+            />
             <ProjectInfoTab project={project} canEdit={canEdit && project.status !== 'completed'}
               canEditCc={PROJECT_CREATOR_ROLES.includes(userRole) && currentUserId === project.created_by} />
           </TabsContent>

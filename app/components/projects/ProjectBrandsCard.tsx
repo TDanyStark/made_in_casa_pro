@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, Tags } from "lucide-react";
@@ -14,16 +14,19 @@ const sameIds = (a: ProjectBrandRef[], b: ProjectBrandRef[]) =>
   a.length === b.length && a.every((brand, i) => brand.id === b[i].id);
 
 /**
- * Marca principal (fija) + marcas asociadas editables del proyecto.
+ * Marca principal del proyecto y sus marcas asociadas editables.
  * El PATCH envía el conjunto completo; el backend valida mismo cliente.
  */
 export function ProjectBrandsCard({
   project,
   canEdit,
+  changePrimaryBrandAction,
 }: {
   project: ProjectDetailType;
   canEdit: boolean;
+  changePrimaryBrandAction?: ReactNode;
 }) {
+  const headingId = useId();
   const queryClient = useQueryClient();
   const saved = project.additional_brands ?? [];
   const [selected, setSelected] = useState<ProjectBrandRef[]>(saved);
@@ -53,12 +56,15 @@ export function ProjectBrandsCard({
   };
 
   return (
-    <div className="space-y-4 rounded-lg border p-4 max-w-lg">
+    <section aria-labelledby={headingId} className="space-y-4 rounded-lg border p-4 max-w-lg">
       <div className="space-y-1">
-        <h3 className="text-sm font-medium flex items-center gap-1.5">
-          <Tags className="h-3.5 w-3.5" />
-          Marcas
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id={headingId} className="text-sm font-medium flex items-center gap-1.5">
+            <Tags className="h-3.5 w-3.5" />
+            Marcas
+          </h3>
+          {changePrimaryBrandAction}
+        </div>
         <p className="text-xs text-muted-foreground">
           Principal: <span className="font-medium text-foreground">{project.brand_name}</span>.
           Las marcas asociadas deben ser de {project.client_name}.
@@ -94,7 +100,7 @@ export function ProjectBrandsCard({
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 
