@@ -18,7 +18,7 @@ S5. «deberia dejarme en cualquier estado da igual si no llegaran mas correos, d
 
 - T4 (S4) Align project edit UI and PATCH permissions; inline. Isolated branch fix/project-cc-leadership, code commits b6f02ca and 6d14b57. Parent: 56 focused cases, 2217 suite tests, production build passed. Independent review confirmed the completed-project guard by inspection; its one authorized runtime recheck ran zero tests because the safety guard blocked dependency preparation. No retry or production push. Subsequently published and verified in production as e9d41b8 after the user's explicit deployment request.
 
-- T5 (S5) Allow authorized CC-only edits regardless of status, UI/API/query and docs; inline after worker skill-access denial. Three regressions went from failing to passing; 131 focused tests passed. Independent verification and production publication pending.
+- T5 (S5) Allow authorized CC-only edits regardless of status, UI/API/query and docs; inline after worker skill-access denial. Three regressions went from failing to passing; 131 focused tests passed. Implemented in b32b9af, corrected in c4005d3. Independent review confirmed the UI, persistence and authorization boundaries and passed the 37-test PATCH recheck for the submitted mixed-field case. Production publication authorized after final checks.
 
 ## Log
 L1. necesito implementar la siguiente feature
