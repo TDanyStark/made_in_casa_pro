@@ -88,7 +88,7 @@ describe('PATCH /api/projects/[id]', () => {
   });
 
   it.each([
-    [UserRole.ADMIN, {}], [UserRole.DIRECTIVO, { status: 'archived' }],
+    [UserRole.ADMIN, { oc: 'OC-99' }], [UserRole.DIRECTIVO, { status: 'archived' }],
   ] as const)('rejects CC edits on a completed project for role %s', async (userRole, fields) => {
     mockValidateApiRole.mockResolvedValue({isAuthorized:true, userRole, response:undefined});
     jest.mocked(getProjectDetail).mockResolvedValue({created_by:78, status:'completed'} as never);
@@ -99,6 +99,16 @@ describe('PATCH /api/projects/[id]', () => {
     const res = await callPatch(req);
     expect(res.status).toBe(403);
     expect(mockUpdateProject).not.toHaveBeenCalled();
+  });
+
+  it('saves CC alone on a completed project without changing its status', async () => {
+    jest.mocked(getProjectDetail).mockResolvedValue({created_by:78, status:'completed'} as never);
+    mockUpdateProject.mockResolvedValue({id:10, status:'completed'} as never);
+    const req = new NextRequest('http://localhost/api/projects/10', {
+      method:'PATCH', body:JSON.stringify({cc_user_ids:[9]}),
+    });
+    expect((await callPatch(req)).status).toBe(200);
+    expect(mockUpdateProject).toHaveBeenCalledWith(10, {cc_user_ids:[9]});
   });
 
   it.each([UserRole.COMERCIAL, UserRole.FINANCIERO])('does not let another editor with role %s redirect owner mail', async (userRole) => {

@@ -147,8 +147,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       const session = cookie ? await decrypt(cookie) : null;
       const project = await getProjectDetail(projectId);
       if (!project) return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
-      if (project.status === "completed") {
-        return NextResponse.json({ error: "No se pueden editar las copias de un proyecto completado" }, { status: 403 });
+      if (project.status === "completed" && Object.keys(data).length > 1) {
+        return NextResponse.json({ error: "En proyectos completados, guarda las copias sin modificar otros campos" }, { status: 403 });
       }
       if (!canEditProjectCc(roleValidation.userRole, session?.id, project.created_by)) {
         return NextResponse.json({ error: "Solo administración, dirección o el comercial que creó el proyecto pueden configurar las copias" }, { status: 403 });

@@ -533,7 +533,8 @@ export async function updateProject(
     const onlyAdditionalBrands = Object.entries(data).every(
       ([key, value]) => key === "additional_brand_ids" || value === undefined
     );
-    if (!onlyAdditionalBrands && currentProject.status === 'completed' && data.status !== 'in_adjustments' && data.status !== 'archived' && data.status !== 'active') {
+    const onlyCc = data.cc_user_ids !== undefined && Object.keys(data).length === 1;
+    if (!onlyCc && !onlyAdditionalBrands && currentProject.status === 'completed' && data.status !== 'in_adjustments' && data.status !== 'archived' && data.status !== 'active') {
        throw new Error("No se pueden editar proyectos completados");
     }
 

@@ -85,10 +85,11 @@ export function ProjectInfoTab({ project, canEdit, canEditCc }: Props) {
     ? format(new Date(project.updated_at), "d 'de' MMMM 'de' yyyy, HH:mm", { locale: es })
     : "—";
 
-  const hasMetadataChanges =
+  const hasMetadataChanges = canEdit && (
     metadata.ideal_delivery_at !== initialMetadata.ideal_delivery_at ||
     metadata.oc !== initialMetadata.oc ||
-    metadata.billing_closed_at !== initialMetadata.billing_closed_at;
+    metadata.billing_closed_at !== initialMetadata.billing_closed_at
+  );
 
   const handleMetadataChange = (
     field: "ideal_delivery_at" | "oc" | "billing_closed_at",
@@ -269,11 +270,11 @@ export function ProjectInfoTab({ project, canEdit, canEditCc }: Props) {
           </p>
         </div>
 
-        {canEdit && canEditCc && (
+        {canEditCc && (
           <ProjectNotificationCc ownerId={project.created_by ?? null} value={ccDraft ?? project.cc_user_ids ?? []} onChange={setCcDraft} disabled={isSavingMetadata} />
         )}
 
-        {canEdit && (
+        {(canEdit || canEditCc) && (
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"

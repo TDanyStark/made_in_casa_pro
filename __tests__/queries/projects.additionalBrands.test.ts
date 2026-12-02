@@ -217,6 +217,18 @@ describe("updateProject", () => {
     expect(all.some((s) => s.includes("project_brands") && !s.includes("AS additional_brands"))).toBe(false);
   });
 
+  it("saves CC alone on a completed project without reopening it", async () => {
+    mockExecute.mockResolvedValue(rows([{ ...current, status: "completed" }]));
+    mockTransaction.execute.mockImplementation(async ({ sql }: Query) =>
+      rows(sql.includes("SELECT u.email") ? [{email:"cc@example.com"}] : [])
+    );
+    const result = await updateProject(9, {cc_user_ids:[8]});
+    expect(result?.status).toBe("completed");
+    expect(txSql().join("\n")).toContain("INSERT INTO project_notification_cc");
+    expect(txSql().join("\n")).not.toMatch(/SET\s+status/i);
+    expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+  });
+
   it("a completed project accepts a change of additional brands only", async () => {
     const completed = { ...current, status: "completed" };
     mockExecute

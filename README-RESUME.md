@@ -517,7 +517,7 @@ pueden reintentar desde `POST /api/notification-deliveries/[id]/retry`.
 
 ### Copias de correo por proyecto
 
-En el último paso de creación, abre **Copias de correo (CC)** y selecciona los comerciales, directivos o administradores que deben recibir copia. Después, los administradores y directivos pueden cambiar la lista de cualquier proyecto; los comerciales, solo la de los que crearon. El cambio se guarda en **Información → Metadatos del proyecto → Guardar cambios**, mientras el proyecto sea editable. Quita a todos para dejar de enviar copias.
+En el último paso de creación, abre **Copias de correo (CC)** y selecciona los comerciales, directivos o administradores que deben recibir copia. Después, los administradores y directivos pueden cambiar la lista de cualquier proyecto; los comerciales, solo la de los que crearon. El cambio se guarda en **Información → Metadatos del proyecto → Guardar cambios**, en cualquier estado, incluso si el proyecto está completado. Editar solo el CC no cambia el estado ni envía correos. Quita a todos para dejar de enviar copias.
 
 La lista solo se usa para correos dirigidos al dueño de ese proyecto. Los reintentos usan la selección vigente; los correos ya enviados no cambian. Estar en CC no concede acceso al proyecto, al chat ni a Drive.
 

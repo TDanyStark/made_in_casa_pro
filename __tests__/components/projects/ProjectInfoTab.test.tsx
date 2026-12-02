@@ -68,16 +68,17 @@ describe('ProjectInfoTab', () => {
     jest.clearAllMocks();
   });
 
-  it('removes an existing CC recipient from this project', async () => {
+  it.each([true, false])('can clear CC independently of metadata editability (%s)', async (canEdit) => {
     const user = userEvent.setup();
     mockPatch.mockResolvedValue({ok:true});
-    render(<ProjectInfoTab canEdit canEditCc project={{id:12,created_by:6,cc_user_ids:[8]} as never} />);
+    render(<ProjectInfoTab canEdit={canEdit} canEditCc project={{id:12, status:canEdit ? 'active' : 'completed',created_by:6,cc_user_ids:[8]} as never} />);
+    if (!canEdit) expect(screen.queryByRole('textbox', {name:'OC'})).not.toBeInTheDocument();
     await user.click(screen.getByRole('button',{name:/copias de correo/i}));
     const selected = await screen.findByRole('checkbox',{name:'Sara'});
     expect(selected).toBeChecked();
     await user.click(selected);
     await user.click(screen.getByRole('button',{name:'Guardar cambios'}));
-    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('projects/12',expect.objectContaining({cc_user_ids:[]})));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('projects/12',{cc_user_ids:[]}));
   });
 
   it('edits and persists project metadata fields', async () => {
