@@ -89,6 +89,7 @@ describe('PATCH /api/projects/[id]', () => {
 
   it.each([
     [UserRole.ADMIN, { oc: 'OC-99' }], [UserRole.DIRECTIVO, { status: 'archived' }],
+    [UserRole.ADMIN, { product_id: 12 }],
   ] as const)('rejects CC edits on a completed project for role %s', async (userRole, fields) => {
     mockValidateApiRole.mockResolvedValue({isAuthorized:true, userRole, response:undefined});
     jest.mocked(getProjectDetail).mockResolvedValue({created_by:78, status:'completed'} as never);

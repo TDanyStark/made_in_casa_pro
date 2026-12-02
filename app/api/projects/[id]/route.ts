@@ -147,7 +147,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       const session = cookie ? await decrypt(cookie) : null;
       const project = await getProjectDetail(projectId);
       if (!project) return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
-      if (project.status === "completed" && Object.keys(data).length > 1) {
+      if (project.status === "completed" && Object.keys(body).length > 1) {
         return NextResponse.json({ error: "En proyectos completados, guarda las copias sin modificar otros campos" }, { status: 403 });
       }
       if (!canEditProjectCc(roleValidation.userRole, session?.id, project.created_by)) {
