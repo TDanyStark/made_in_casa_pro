@@ -21,7 +21,7 @@ import {
   DELETION_ROLES,
   PROJECT_COSTS_ROLES,
   PROJECT_EDIT_ROLES,
-  PROJECT_CREATOR_ROLES,
+  canEditProjectCc,
   PROJECT_FINANCIALS_VIEW_ROLES,
   PROJECT_SALE_PRICE_EDIT_ROLES,
 } from "@/lib/role-groups";
@@ -167,7 +167,7 @@ export function ProjectDetailClient({ projectId, userRole, currentUserId, openCh
               ) : null}
             />
             <ProjectInfoTab project={project} canEdit={canEdit && project.status !== 'completed'}
-              canEditCc={PROJECT_CREATOR_ROLES.includes(userRole) && currentUserId === project.created_by} />
+              canEditCc={canEditProjectCc(userRole, currentUserId, project.created_by)} />
           </TabsContent>
         )}
 

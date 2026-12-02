@@ -38,6 +38,13 @@ export const PROJECT_CREATOR_ROLES: readonly UserRole[] = [
   UserRole.ADMIN,
 ];
 
+/** Only project CC settings: finance is not a directive for this permission. */
+export function canEditProjectCc(role: UserRole, userId: number | null | undefined, ownerId: number | null | undefined) {
+  if (!userId) return false;
+  return role === UserRole.ADMIN || role === UserRole.DIRECTIVO ||
+    (role === UserRole.COMERCIAL && userId === ownerId);
+}
+
 export const PROJECT_VIEW_ROLES: readonly UserRole[] = [
   ...PROJECT_EDIT_ROLES,
   UserRole.COLABORADOR,
