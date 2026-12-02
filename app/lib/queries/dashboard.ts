@@ -200,7 +200,7 @@ const resolvers: Record<MetricId, (ctx: MetricContext) => Promise<MetricData>> =
   // Admin
   "users-by-role": () =>
     ranking(`
-      SELECT r.role AS label, COUNT(*) AS value
+      SELECT INITCAP(r.role) AS label, COUNT(*) AS value
       FROM users u JOIN roles r ON r.id = u.rol_id
       WHERE u.is_active = 1
       GROUP BY r.id, r.role ORDER BY r.id ASC

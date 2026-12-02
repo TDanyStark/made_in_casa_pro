@@ -13,9 +13,9 @@ S3. Alcance elegido por el usuario: «Todo lo propuesto» — «Las ~20 métrica
 - Admin: Todo lo de Directivo, más: usuarios activos por rol · Notificaciones fallidas o en reintento · Fallos de acceso a Drive · Conexiones de correo caídas
 
 ## Tasks
-T1 [S2,S3] Registro de métricas, consultas y endpoint `GET /api/dashboard/[metric]` con tests — inline — pendiente
-T2 [S1,S2,S3] Cajas con carga independiente (React Query) y página por rol, con tests — inline — pendiente
-T3 [S1] README-RESUME, suite completa, lint y tipos — inline — pendiente
+T1 [S2,S3] Registro de métricas, consultas y endpoint `GET /api/dashboard/[metric]` con tests — inline — completado (`ed069f9`)
+T2 [S1,S2,S3] Cajas con carga independiente (React Query) y página por rol, con tests — inline — completado (commit 2)
+T3 [S1] README-RESUME, suite completa, lint y tipos — inline — completado (commit 2)
 
 ## Log
 L1. Necesito en la pagina de inicio muestre metricas que puedan ser de valor a cada uno de los roles de mi app, que me sugieres? con l;os datos actuales debe cargar por api cada caja para que vaya cargando segun responda el servidor
@@ -29,3 +29,5 @@ L3. Decisiones del agente por «con los datos actuales» (sin migraciones):
 - Notificaciones fallidas solo para admin: el API existente de entregas es solo admin; financiero no la recibe.
 - Cotizaciones y cuentas de cobro propias: solo colaborador externo.
 - Costo interno de horas del mes: tareas completadas en el mes, `progress_minutes/60 × completion_hourly_rate`.
+L4. Evidencia: `npx jest` 246 suites / 2278 tests en verde; `next lint` sin errores (2 avisos previos ajenos); `tsc` con 1 error previo ajeno (`__tests__/components/ProjectLifecycleActions.test.tsx`). SQL de las 27 métricas ejecutado contra un Postgres temporal con las 32 migraciones, seed y un fixture de 2 proyectos y 4 tareas: valores esperados. El SQL de tareas de `getProjectFinancials` es idéntico (normalizado) antes y después de extraer `FINANCIAL_TASK_COLUMNS`.
+L5. Tamaño: la rama supera ~400 líneas en una sola porción (API `ed069f9` + UI/docs); la forma de entrega se decide al publicar.

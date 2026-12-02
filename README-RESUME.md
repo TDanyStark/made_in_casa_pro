@@ -390,6 +390,41 @@ desde el panel.
 |--------|----------|--------|
 | Cargar el panel | `GET /api/projects/[id]/tasks/[tid]/context` | Devuelve `drive_folder_url` (prefiere la carpeta de la versión y, si no hay, la del proyecto), `project_notes`, `version_notes`, `version_number` y `previous_tasks`. Misma regla de acceso que el historial de la tarea |
 
+## Inicio: métricas por rol
+
+`/dashboard` muestra cajas de métricas según el rol. Cada caja pide su propio
+endpoint, `GET /api/dashboard/<métrica>`, con React Query: aparece cuando su
+consulta responde, sin esperar a las demás, y un fallo solo afecta a esa caja
+(con botón «Reintentar»).
+
+- **Registro**: `app/lib/dashboard-metrics.ts` define cada caja (id, título, tipo
+  `stat` o `list`, formato, roles y enlace). Para agregar una métrica se añade su
+  entrada ahí y su consulta en `app/lib/queries/dashboard.ts`; el endpoint y la
+  página no cambian.
+- **Permisos**: el endpoint autoriza con los roles de la métrica y el alcance sale
+  de la sesión (el comercial solo ve sus proyectos, el colaborador solo sus
+  tareas). Una métrica desconocida responde 404.
+
+| Rol | Cajas |
+| --- | --- |
+| Colaborador | Tareas activas, vencen esta semana, atrasadas, completadas este mes, mensajes sin leer. Solo externos: cotizaciones por responder y cuentas de cobro por estado |
+| Comercial | Proyectos activos, ventas del mes, tareas atrasadas, tareas por activar, mensajes sin leer, entregas próximas (propios) |
+| Directivo | Proyectos activos, ventas y margen del mes, proyectos en riesgo, carga por colaborador, clientes por venta, proyectos por comercial |
+| Financiero | Cuentas de cobro pendientes, costos asociados del mes, costo interno de horas, proyectos con menor margen |
+| Admin | Lo del directivo, más usuarios activos por rol, notificaciones fallidas, fallos de Drive y correos desconectados |
+
+Aproximaciones, porque el esquema no guarda el dato exacto:
+
+- Las tareas no tienen fecha de vencimiento: «vence» y «atrasada» usan la fecha
+  ideal de entrega del proyecto (`ideal_delivery_at`).
+- La venta no tiene fecha: «del mes» y «este año» usan la creación del proyecto
+  (zona `America/Bogota`).
+- «En riesgo»: proyecto activo con tareas sin completar y entrega vencida o en
+  los próximos 3 días.
+- «Costo interno de horas»: tareas completadas en el mes, minutos × tarifa
+  congelada al completar.
+- El margen solo cuenta proyectos con precio de venta.
+
 ## Cuentas de cobro
 
 En **Finanzas → Cuentas de cobro**, el colaborador externo selecciona sus tareas completadas pendientes de cobro, revisa el total en COP, escribe el concepto y elige un destinatario. Puede marcar todas las tareas, limpiar la selección o seleccionar un rango con Mayús. El selector ofrece primero los usuarios financieros. Al presentar la cuenta, el destinatario recibe un aviso en su bandeja de **Cuentas de cobro**; el envío no es una transferencia bancaria.
