@@ -155,3 +155,47 @@ describe('updateProjectSalePrice()', () => {
     expect(await updateProjectSalePrice(9, null)).toBe(false);
   });
 });
+
+describe('getProjectMargins', () => {
+  it('computes each margin from one task query and the associated costs', async () => {
+    const { getProjectMargins } = await import('@/lib/queries/projectFinancials');
+    mockExecute.mockReset();
+    mockExecute
+      .mockResolvedValueOnce({
+        rows: [
+          { id: '1', title: 'A', sale_price: '1000', associated_cost: '100' },
+          { id: '2', title: 'B', sale_price: '500', associated_cost: '0' },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            project_id: '1', assigned_user_id: 3, assigned_user_name: 'Ana', assignee_is_internal: 1,
+            assignee_monthly_salary: null, weekly_work_hours: null, status: 'completed',
+            progress_minutes: 120, completion_hourly_rate: '150', completion_cost: null, accepted_quote_price: null,
+          },
+        ],
+      });
+
+    const margins = await getProjectMargins("p.status IN ('active')");
+
+    expect(margins).toEqual([
+      { project_id: 1, title: 'A', margin: 600 },
+      { project_id: 2, title: 'B', margin: 500 },
+    ]);
+    expect(mockExecute).toHaveBeenCalledTimes(2);
+    for (const [call] of mockExecute.mock.calls) {
+      expect((call as { sql: string }).sql).toContain("p.sale_price IS NOT NULL AND p.status IN ('active')");
+    }
+    expect((mockExecute.mock.calls[1][0] as { sql: string }).sql).toContain("tq.status = 'accepted'");
+  });
+
+  it('skips the task query when no project matches', async () => {
+    const { getProjectMargins } = await import('@/lib/queries/projectFinancials');
+    mockExecute.mockReset();
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+
+    expect(await getProjectMargins('TRUE')).toEqual([]);
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+  });
+});

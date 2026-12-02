@@ -1,0 +1,31 @@
+# Dashboard · Métricas por rol
+Página de inicio (`/dashboard`) con cajas de métricas por rol. Cada caja pide su propio endpoint
+`GET /api/dashboard/<metrica>` y se pinta cuando ese endpoint responde. Solo datos existentes, sin migraciones.
+
+## Specs
+S1. «Necesito en la pagina de inicio muestre metricas que puedan ser de valor a cada uno de los roles de mi app, que me sugieres?»
+S2. «con l;os datos actuales debe cargar por api cada caja para que vaya cargando segun responda el servidor»
+S3. Alcance elegido por el usuario: «Todo lo propuesto» — «Las ~20 métricas, incluidos rankings y listas (carga por colaborador, peores márgenes, ranking de clientes). Cambio grande, en varios commits.» Lista propuesta:
+- Colaborador: Mis tareas activas · Vencen hoy o esta semana · Atrasadas · Completadas este mes · Cotizaciones pendientes por responder · Mis cuentas de cobro (borrador, enviada, pagada)
+- Comercial: Mis proyectos activos · Ventas del mes (precio de venta de mis proyectos) · Tareas atrasadas en mis proyectos · Tareas en espera por activar · Mensajes de chat sin leer · Mis proyectos con entrega próxima
+- Directivo: Proyectos activos totales · Ventas del mes y margen (venta − costos − horas) · Proyectos en riesgo (con tareas atrasadas) · Carga por colaborador (top 5) · Ranking de clientes o marcas por venta · Proyectos por comercial
+- Financiero: Cuentas de cobro pendientes de aprobar o pagar (cantidad y monto) · Costos asociados del mes · Costo interno de horas del mes · Margen por proyecto (peores 5) · Entregas de notificación fallidas
+- Admin: Todo lo de Directivo, más: usuarios activos por rol · Notificaciones fallidas o en reintento · Fallos de acceso a Drive · Conexiones de correo caídas
+
+## Tasks
+T1 [S2,S3] Registro de métricas, consultas y endpoint `GET /api/dashboard/[metric]` con tests — inline — pendiente
+T2 [S1,S2,S3] Cajas con carga independiente (React Query) y página por rol, con tests — inline — pendiente
+T3 [S1] README-RESUME, suite completa, lint y tipos — inline — pendiente
+
+## Log
+L1. Necesito en la pagina de inicio muestre metricas que puedan ser de valor a cada uno de los roles de mi app, que me sugieres? con l;os datos actuales debe cargar por api cada caja para que vaya cargando segun responda el servidor
+L2. Usuario eligió «Todo lo propuesto» (value: all).
+L3. Decisiones del agente por «con los datos actuales» (sin migraciones):
+- Las tareas no tienen fecha de vencimiento: «vence» y «atrasada» usan `projects.ideal_delivery_at` del proyecto de la tarea.
+- `sale_price` no tiene fecha de venta: «ventas del mes» usa `projects.created_at` (zona America/Bogota).
+- «Proyecto en riesgo»: activo, con tareas sin completar y entrega vencida o en los próximos 3 días.
+- Cuentas de cobro: los estados reales son en revisión, aprobada, pagada (no existe borrador).
+- No existe estado `retrying`: «en reintento» = `failed` con `retry_count < MAX_RETRY_COUNT`.
+- Notificaciones fallidas solo para admin: el API existente de entregas es solo admin; financiero no la recibe.
+- Cotizaciones y cuentas de cobro propias: solo colaborador externo.
+- Costo interno de horas del mes: tareas completadas en el mes, `progress_minutes/60 × completion_hourly_rate`.

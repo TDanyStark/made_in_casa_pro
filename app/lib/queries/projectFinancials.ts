@@ -9,6 +9,24 @@ import { withCurrentHourlyRates, type SalaryRateFields } from "../internal-rate"
 import { WEEKLY_WORK_HOURS_SQL } from "./settings";
 import { getProjectCostsTotal } from "./projectCosts";
 
+// Task columns the cost rules read (alias pt for the task, u for its assignee).
+const FINANCIAL_TASK_COLUMNS = `
+        pt.assigned_user_id,
+        u.name           AS assigned_user_name,
+        u.is_internal    AS assignee_is_internal,
+        u.monthly_salary AS assignee_monthly_salary,
+        ${WEEKLY_WORK_HOURS_SQL} AS weekly_work_hours,
+        pt.status,
+        pt.progress_minutes,
+        pt.completion_hourly_rate,
+        pt.completion_cost,
+        (
+          SELECT tq.price FROM task_quotes tq
+          WHERE tq.task_id = pt.id AND tq.status = 'accepted'
+          ORDER BY tq.updated_at DESC
+          LIMIT 1
+        ) AS accepted_quote_price`;
+
 export interface ProjectVersion {
   id: number;
   version_number: number;
@@ -43,21 +61,7 @@ export async function getProjectFinancials(
   const tasks = await db.execute({
     sql: `
       SELECT
-        pt.assigned_user_id,
-        u.name           AS assigned_user_name,
-        u.is_internal    AS assignee_is_internal,
-        u.monthly_salary AS assignee_monthly_salary,
-        ${WEEKLY_WORK_HOURS_SQL} AS weekly_work_hours,
-        pt.status,
-        pt.progress_minutes,
-        pt.completion_hourly_rate,
-        pt.completion_cost,
-        (
-          SELECT tq.price FROM task_quotes tq
-          WHERE tq.task_id = pt.id AND tq.status = 'accepted'
-          ORDER BY tq.updated_at DESC
-          LIMIT 1
-        ) AS accepted_quote_price
+        ${FINANCIAL_TASK_COLUMNS}
       FROM project_tasks pt
       LEFT JOIN users u ON u.id = pt.assigned_user_id
       WHERE pt.project_id = $1${adjustmentId === null ? "" : " AND pt.adjustment_id = $2"}
@@ -80,6 +84,62 @@ export async function getProjectFinancials(
     ),
     adjustment_id: adjustmentId,
   };
+}
+
+export interface ProjectMargin {
+  project_id: number;
+  title: string;
+  margin: number;
+}
+
+/**
+ * Margin of every project with a sale price that matches projectFilter, in two
+ * queries instead of one getProjectFinancials per project. projectFilter is a
+ * trusted SQL condition on alias p (a constant of the caller, never user input).
+ */
+export async function getProjectMargins(projectFilter: string): Promise<ProjectMargin[]> {
+  const where = `p.sale_price IS NOT NULL AND ${projectFilter}`;
+  const projects = await db.execute({
+    sql: `
+      SELECT p.id, p.title, p.sale_price,
+        COALESCE((SELECT SUM(pc.amount) FROM project_costs pc WHERE pc.project_id = p.id), 0) AS associated_cost
+      FROM projects p
+      WHERE ${where}
+      ORDER BY p.id ASC
+    `,
+    args: [],
+  });
+  if (projects.rows.length === 0) return [];
+
+  const tasks = await db.execute({
+    sql: `
+      SELECT
+        pt.project_id,
+        ${FINANCIAL_TASK_COLUMNS}
+      FROM project_tasks pt
+      JOIN projects p ON p.id = pt.project_id
+      LEFT JOIN users u ON u.id = pt.assigned_user_id
+      WHERE ${where}
+    `,
+    args: [],
+  });
+
+  type TaskRow = ProjectFinancialRow & SalaryRateFields & { project_id: number | string };
+  const tasksByProject = new Map<number, TaskRow[]>();
+  for (const row of withCurrentHourlyRates(tasks.rows as unknown as TaskRow[])) {
+    const projectId = Number(row.project_id);
+    tasksByProject.set(projectId, [...(tasksByProject.get(projectId) ?? []), row]);
+  }
+
+  type ProjectRow = { id: number | string; title: string; sale_price: number | string; associated_cost: number | string };
+  return (projects.rows as unknown as ProjectRow[]).map((project) => {
+    const id = Number(project.id);
+    const financials = computeProjectFinancials(tasksByProject.get(id) ?? [], project.sale_price, {
+      total: Number(project.associated_cost),
+      by_category: [],
+    });
+    return { project_id: id, title: project.title, margin: financials.margin ?? 0 };
+  });
 }
 
 /** Sets (or clears with null) the sale price; false when the project does not exist. */
