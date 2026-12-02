@@ -14,7 +14,7 @@ S4. «Sí, permitirlo a los administradores»; «directivos tambien tienen acces
 - T2 (S1–S3) Owner-only CC at delivery including retries; inline, tested (91 passed); 2077597.
 - T3 (S1–S3) Create/edit selection, public documentation; inline, 0d68e12; 20 form tests passed; navigation correction e5353f5. Independent S1/S2/S3 verification passed.
 
-- T4 (S4) Align project edit UI and PATCH permissions; inline. Four expected failures before the change, 54 focused checks pass; independent verification pending.
+- T4 (S4) Align project edit UI and PATCH permissions; inline. Isolated branch fix/project-cc-leadership, code commits b6f02ca and 6d14b57. Parent: 56 focused cases, 2217 suite tests, production build passed. Independent review confirmed the completed-project guard by inspection; its one authorized runtime recheck ran zero tests because the safety guard blocked dependency preparation. No retry or production push. Production rollout remains incomplete.
 
 ## Log
 L1. necesito implementar la siguiente feature
