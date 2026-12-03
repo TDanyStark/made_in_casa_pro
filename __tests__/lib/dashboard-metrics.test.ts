@@ -47,10 +47,10 @@ describe("dashboard metrics registry", () => {
     ]);
   });
 
-  it("gives the admin the directivo boxes plus the system health ones", () => {
+  it("gives the admin the directivo boxes plus the active users by role", () => {
     expect(ids(UserRole.ADMIN)).toEqual([
       ...ids(UserRole.DIRECTIVO),
-      "users-by-role", "notification-failures", "drive-failures", "broken-email-connections",
+      "users-by-role",
     ]);
   });
 

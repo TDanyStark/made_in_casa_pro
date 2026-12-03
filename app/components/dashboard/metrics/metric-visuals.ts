@@ -1,6 +1,5 @@
 import {
   AlarmClock,
-  BellOff,
   BriefcaseBusiness,
   CalendarClock,
   CalendarDays,
@@ -10,10 +9,8 @@ import {
   FileQuestion,
   FolderKanban,
   HandCoins,
-  HardDrive,
   Hourglass,
   ListTodo,
-  MailX,
   MessageCircle,
   Receipt,
   TrendingDown,
@@ -59,9 +56,6 @@ export const METRIC_VISUALS: Record<MetricId, { icon: LucideIcon; tone: MetricTo
   "internal-hours-cost-month": { icon: Clock, tone: "emerald" },
   "worst-margins": { icon: TrendingDown, tone: "rose" },
   "users-by-role": { icon: UserCog, tone: "blue" },
-  "notification-failures": { icon: BellOff, tone: "rose" },
-  "drive-failures": { icon: HardDrive, tone: "amber" },
-  "broken-email-connections": { icon: MailX, tone: "rose" },
 };
 
 /** Literal Tailwind classes per tone (kept whole so Tailwind can see them). */

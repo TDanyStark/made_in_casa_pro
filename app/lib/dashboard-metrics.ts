@@ -66,9 +66,6 @@ export const DASHBOARD_METRICS = [
 
   // Admin
   { id: "users-by-role", title: "Usuarios activos por rol", description: "Usuarios con acceso habilitado", kind: "list", format: "number", chart: "donut", roles: ADMIN, href: "/users" },
-  { id: "notification-failures", title: "Notificaciones fallidas", description: "Correos que no se pudieron entregar", kind: "list", format: "number", chart: "donut", roles: ADMIN, href: "/settings" },
-  { id: "drive-failures", title: "Fallos de acceso a Drive", description: "Permisos de carpeta que no se pudieron dar", kind: "stat", format: "number", roles: ADMIN },
-  { id: "broken-email-connections", title: "Correos desconectados", description: "Conexiones de Gmail que dejaron de ser válidas", kind: "stat", format: "number", roles: ADMIN, href: "/users" },
 ] as const satisfies readonly MetricDefinition[];
 
 export type MetricId = (typeof DASHBOARD_METRICS)[number]["id"];

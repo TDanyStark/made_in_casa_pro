@@ -42,8 +42,6 @@ describe("resolveDashboardMetric: single values", () => {
     ["projects-at-risk", ["p.ideal_delivery_at < NOW() + INTERVAL '3 days'", "pt.status <> 'completed'"], []],
     ["costs-month", ["SUM(pc.amount)", "pc.incurred_at >="], []],
     ["internal-hours-cost-month", ["pt.progress_minutes / 60.0 * pt.completion_hourly_rate", "pt.completion_hourly_rate IS NOT NULL"], []],
-    ["drive-failures", ["FROM project_drive_access_failures"], []],
-    ["broken-email-connections", ["FROM user_email_connections", "status = 'invalid'"], []],
   ];
 
   it.each(cases)("%s", async (id, fragments, args) => {
@@ -142,17 +140,6 @@ describe("resolveDashboardMetric: lists", () => {
     const call = lastCall();
     expect(call.sql).not.toContain("owner_id");
     expect(call.args).toEqual([["review", "approved"]]);
-  });
-
-  it("notification-failures splits failed deliveries by remaining retries", async () => {
-    mockExecute.mockResolvedValue({ rows: [{ retrying: "2", exhausted: "1" }] });
-
-    const data = await resolveDashboardMetric("notification-failures", ctx);
-
-    expect(data).toEqual({ items: [{ label: "En reintento", value: 2 }, { label: "Sin reintentos", value: 1 }] });
-    const call = lastCall();
-    expect(call.sql).toContain("status = 'failed'");
-    expect(call.args).toEqual([3]);
   });
 });
 

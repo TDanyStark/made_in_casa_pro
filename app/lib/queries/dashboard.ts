@@ -3,7 +3,6 @@ import { accountStatuses, statusLabels, type AccountStatus } from "../collection
 import type { MetricData, MetricId, MetricItem } from "../dashboard-metrics";
 import type { UserRole } from "../definitions";
 import { getChatInboxCount } from "./chatInbox";
-import { MAX_RETRY_COUNT } from "./notificationDeliveries";
 import { getProjectMargins } from "./projectFinancials";
 import { getPendingQuoteInvitationsCount } from "./taskQuotes";
 
@@ -205,26 +204,6 @@ const resolvers: Record<MetricId, (ctx: MetricContext) => Promise<MetricData>> =
       WHERE u.is_active = 1
       GROUP BY r.id, r.role ORDER BY r.id ASC
     `),
-  "notification-failures": async () => {
-    const result = await db.execute({
-      sql: `
-        SELECT COUNT(*) FILTER (WHERE retry_count < $1) AS retrying,
-               COUNT(*) FILTER (WHERE retry_count >= $1) AS exhausted
-        FROM notification_deliveries WHERE status = 'failed'
-      `,
-      args: [MAX_RETRY_COUNT],
-    });
-    const row = result.rows[0] as { retrying?: unknown; exhausted?: unknown } | undefined;
-    return {
-      items: [
-        { label: "En reintento", value: Number(row?.retrying ?? 0) },
-        { label: "Sin reintentos", value: Number(row?.exhausted ?? 0) },
-      ],
-    };
-  },
-  "drive-failures": () => scalar("SELECT COUNT(*) AS value FROM project_drive_access_failures"),
-  "broken-email-connections": () =>
-    scalar("SELECT COUNT(*) AS value FROM user_email_connections WHERE status = 'invalid'"),
 };
 
 export function resolveDashboardMetric(id: MetricId, ctx: MetricContext): Promise<MetricData> {

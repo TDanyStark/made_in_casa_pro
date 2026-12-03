@@ -411,7 +411,7 @@ consulta responde, sin esperar a las demás, y un fallo solo afecta a esa caja
 | Comercial | Proyectos activos, ventas del mes, tareas atrasadas, tareas por activar, mensajes sin leer, entregas próximas (propios) |
 | Directivo | Proyectos activos, ventas y margen del mes, proyectos en riesgo, carga por colaborador, clientes por venta, proyectos por comercial |
 | Financiero | Cuentas de cobro pendientes, costos asociados del mes, costo interno de horas, proyectos con menor margen |
-| Admin | Lo del directivo, más usuarios activos por rol, notificaciones fallidas, fallos de Drive y correos desconectados |
+| Admin | Lo del directivo, más usuarios activos por rol |
 
 Aproximaciones, porque el esquema no guarda el dato exacto:
 
