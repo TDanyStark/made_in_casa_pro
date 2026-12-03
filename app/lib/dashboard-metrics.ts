@@ -7,6 +7,8 @@ import { UserRole } from "./definitions";
  */
 
 export type MetricFormat = "number" | "money" | "date";
+/** How a numeric list is drawn: shares of a whole (donut) or a ranking (horizontal bars). */
+export type MetricChart = "donut" | "bar";
 export type MetricItem = { label: string; value: number | string; detail?: string };
 export type MetricData = { value: number } | { items: MetricItem[] };
 
@@ -16,6 +18,8 @@ type MetricDefinition = {
   description: string;
   kind: "stat" | "list";
   format: MetricFormat;
+  /** Required for numeric and money lists; date lists and single values have none. */
+  chart?: MetricChart;
   roles: readonly UserRole[];
   /** Only for external collaborators (internal ones have no quotes or collection accounts). */
   externalOnly?: boolean;
@@ -35,7 +39,7 @@ export const DASHBOARD_METRICS = [
   { id: "my-overdue-tasks", title: "Tareas atrasadas", description: "Tareas de proyectos con la entrega vencida", kind: "stat", format: "number", roles: COLLABORATOR, href: "/my-tasks" },
   { id: "my-completed-month", title: "Completadas este mes", description: "Tareas que terminaste este mes", kind: "stat", format: "number", roles: COLLABORATOR },
   { id: "my-pending-quotes", title: "Cotizaciones por responder", description: "Invitaciones a cotizar sin respuesta", kind: "stat", format: "number", roles: COLLABORATOR, externalOnly: true, href: "/my-quotes" },
-  { id: "my-collection-accounts", title: "Mis cuentas de cobro", description: "Monto por estado", kind: "list", format: "money", roles: COLLABORATOR, externalOnly: true, href: "/collection-accounts" },
+  { id: "my-collection-accounts", title: "Mis cuentas de cobro", description: "Monto por estado", kind: "list", format: "money", chart: "donut", roles: COLLABORATOR, externalOnly: true, href: "/collection-accounts" },
 
   // Comercial
   { id: "my-active-projects", title: "Mis proyectos activos", description: "Proyectos que creaste y siguen en curso", kind: "stat", format: "number", roles: COMMERCIAL, href: "/projects" },
@@ -50,19 +54,19 @@ export const DASHBOARD_METRICS = [
   { id: "sales-month", title: "Ventas del mes", description: "Precio de venta de los proyectos creados este mes", kind: "stat", format: "money", roles: MANAGEMENT },
   { id: "margin-month", title: "Margen del mes", description: "Venta menos costos y horas de los proyectos creados este mes", kind: "stat", format: "money", roles: MANAGEMENT },
   { id: "projects-at-risk", title: "Proyectos en riesgo", description: "Con tareas pendientes y entrega vencida o en 3 días", kind: "stat", format: "number", roles: MANAGEMENT, href: "/projects" },
-  { id: "workload-top", title: "Carga por colaborador", description: "Los 5 con más tareas abiertas", kind: "list", format: "number", roles: MANAGEMENT, href: "/tasks" },
-  { id: "top-clients", title: "Clientes por venta", description: "Los 5 con más venta este año", kind: "list", format: "money", roles: MANAGEMENT, href: "/clients" },
-  { id: "projects-by-commercial", title: "Proyectos por comercial", description: "Proyectos activos por quien los creó", kind: "list", format: "number", roles: MANAGEMENT, href: "/projects" },
+  { id: "workload-top", title: "Carga por colaborador", description: "Los 5 con más tareas abiertas", kind: "list", format: "number", chart: "bar", roles: MANAGEMENT, href: "/tasks" },
+  { id: "top-clients", title: "Clientes por venta", description: "Los 5 con más venta este año", kind: "list", format: "money", chart: "bar", roles: MANAGEMENT, href: "/clients" },
+  { id: "projects-by-commercial", title: "Proyectos por comercial", description: "Proyectos activos por quien los creó", kind: "list", format: "number", chart: "bar", roles: MANAGEMENT, href: "/projects" },
 
   // Financiero
-  { id: "collection-pending", title: "Cuentas de cobro pendientes", description: "Por aprobar y por pagar", kind: "list", format: "money", roles: FINANCE, href: "/collection-accounts" },
+  { id: "collection-pending", title: "Cuentas de cobro pendientes", description: "Por aprobar y por pagar", kind: "list", format: "money", chart: "donut", roles: FINANCE, href: "/collection-accounts" },
   { id: "costs-month", title: "Costos asociados del mes", description: "Costos de proyecto registrados este mes", kind: "stat", format: "money", roles: FINANCE },
   { id: "internal-hours-cost-month", title: "Costo interno de horas", description: "Horas internas de tareas completadas este mes", kind: "stat", format: "money", roles: FINANCE },
-  { id: "worst-margins", title: "Menor margen", description: "Los 5 proyectos activos con menor margen", kind: "list", format: "money", roles: FINANCE, href: "/projects" },
+  { id: "worst-margins", title: "Menor margen", description: "Los 5 proyectos activos con menor margen", kind: "list", format: "money", chart: "bar", roles: FINANCE, href: "/projects" },
 
   // Admin
-  { id: "users-by-role", title: "Usuarios activos por rol", description: "Usuarios con acceso habilitado", kind: "list", format: "number", roles: ADMIN, href: "/users" },
-  { id: "notification-failures", title: "Notificaciones fallidas", description: "Correos que no se pudieron entregar", kind: "list", format: "number", roles: ADMIN, href: "/settings" },
+  { id: "users-by-role", title: "Usuarios activos por rol", description: "Usuarios con acceso habilitado", kind: "list", format: "number", chart: "donut", roles: ADMIN, href: "/users" },
+  { id: "notification-failures", title: "Notificaciones fallidas", description: "Correos que no se pudieron entregar", kind: "list", format: "number", chart: "donut", roles: ADMIN, href: "/settings" },
   { id: "drive-failures", title: "Fallos de acceso a Drive", description: "Permisos de carpeta que no se pudieron dar", kind: "stat", format: "number", roles: ADMIN },
   { id: "broken-email-connections", title: "Correos desconectados", description: "Conexiones de Gmail que dejaron de ser válidas", kind: "stat", format: "number", roles: ADMIN, href: "/users" },
 ] as const satisfies readonly MetricDefinition[];

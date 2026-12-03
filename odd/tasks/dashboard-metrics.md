@@ -11,11 +11,13 @@ S3. Alcance elegido por el usuario: «Todo lo propuesto» — «Las ~20 métrica
 - Directivo: Proyectos activos totales · Ventas del mes y margen (venta − costos − horas) · Proyectos en riesgo (con tareas atrasadas) · Carga por colaborador (top 5) · Ranking de clientes o marcas por venta · Proyectos por comercial
 - Financiero: Cuentas de cobro pendientes de aprobar o pagar (cantidad y monto) · Costos asociados del mes · Costo interno de horas del mes · Margen por proyecto (peores 5) · Entregas de notificación fallidas
 - Admin: Todo lo de Directivo, más: usuarios activos por rol · Notificaciones fallidas o en reintento · Fallos de acceso a Drive · Conexiones de correo caídas
+S4. «Ven se ven datos pero se ve aburrido debes agregar una libreria de metricas moderna, para que esa seccion se vea bonito con colores llamativos»
 
 ## Tasks
 T1 [S2,S3] Registro de métricas, consultas y endpoint `GET /api/dashboard/[metric]` con tests — inline — completado (`ed069f9`)
 T2 [S1,S2,S3] Cajas con carga independiente (React Query) y página por rol, con tests — inline — completado (`77d604d`)
 T3 [S1] README-RESUME, suite completa, lint y tipos — inline — completado (`77d604d`)
+T4 [S4] Gráficas con recharts (ya instalada, vía `app/components/ui/chart.tsx`) y cajas con color — worker + ajustes inline — completado
 
 ## Log
 L1. Necesito en la pagina de inicio muestre metricas que puedan ser de valor a cada uno de los roles de mi app, que me sugieres? con l;os datos actuales debe cargar por api cada caja para que vaya cargando segun responda el servidor
@@ -31,3 +33,6 @@ L3. Decisiones del agente por «con los datos actuales» (sin migraciones):
 - Costo interno de horas del mes: tareas completadas en el mes, `progress_minutes/60 × completion_hourly_rate`.
 L4. Evidencia: `npx jest` 246 suites / 2278 tests en verde; `next lint` sin errores (2 avisos previos ajenos); `tsc` con 1 error previo ajeno (`__tests__/components/ProjectLifecycleActions.test.tsx`). SQL de las 27 métricas ejecutado contra un Postgres temporal con las 32 migraciones, seed y un fixture de 2 proyectos y 4 tareas: valores esperados. El SQL de tareas de `getProjectFinancials` es idéntico (normalizado) antes y después de extraer `FINANCIAL_TASK_COLUMNS`.
 L5. Tamaño: la rama supera ~400 líneas en una sola porción (API `ed069f9` + UI/docs); la forma de entrega se decide al publicar.
+L6. Ven se ven datos pero se ve aburrido debes agregar una libreria de metricas moderna, para que esa seccion se vea bonito con colores llamativos
+L7. Decisión del agente: la librería es recharts 3 con el componente `chart` de shadcn, que ya están en el proyecto (CLAUDE.md pide no agregar dependencias si ya existe una para lo mismo).
+L8. Evidencia T4: `npx jest` 246 suites / 2308 tests; lint 0 errores; `tsc` solo el error previo ajeno. Capturas en Chromium headless (admin claro/oscuro 1440, móvil 390, financiero) contra Postgres temporal: todas las gráficas dibujan, sin errores de consola. Corregidos después de las capturas, sin nueva captura: etiqueta de barra negativa sobre los nombres, nombres del eje partidos en dos líneas y con bajo contraste en oscuro, y monto de 4xl que desbordaba la caja.

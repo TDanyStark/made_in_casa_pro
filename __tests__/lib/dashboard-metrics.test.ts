@@ -1,4 +1,4 @@
-import { DASHBOARD_METRICS, findDashboardMetric, metricsForUser } from "@/lib/dashboard-metrics";
+import { DASHBOARD_METRICS, findDashboardMetric, metricsForUser, type DashboardMetric } from "@/lib/dashboard-metrics";
 import { UserRole } from "@/lib/definitions";
 
 const ids = (role: UserRole, internal = false) => metricsForUser(role, internal).map((m) => m.id);
@@ -52,5 +52,12 @@ describe("dashboard metrics registry", () => {
       ...ids(UserRole.DIRECTIVO),
       "users-by-role", "notification-failures", "drive-failures", "broken-email-connections",
     ]);
+  });
+
+  it("draws every numeric or money list as a chart and keeps date lists and single values as they are", () => {
+    for (const m of DASHBOARD_METRICS as readonly DashboardMetric[]) {
+      const expected: (DashboardMetric["chart"])[] = m.kind === "list" && m.format !== "date" ? ["donut", "bar"] : [undefined];
+      expect({ id: m.id, chart: expected.includes(m.chart) }).toEqual({ id: m.id, chart: true });
+    }
   });
 });

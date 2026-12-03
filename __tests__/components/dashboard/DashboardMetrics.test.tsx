@@ -2,12 +2,16 @@ import React from "react";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/react";
 import { DashboardMetrics } from "@/components/dashboard/metrics/DashboardMetrics";
-import { findDashboardMetric, type DashboardMetric } from "@/lib/dashboard-metrics";
+import { DASHBOARD_METRICS, findDashboardMetric, type DashboardMetric } from "@/lib/dashboard-metrics";
 import { get } from "@/lib/services/apiService";
 import { renderWithQueryClient } from "../queryTestUtils";
 
 jest.mock("@/lib/services/apiService", () => ({ get: jest.fn() }));
-jest.mock("lucide-react", () => new Proxy({}, { get: () => () => null }));
+// Every icon renders as an <svg data-icon="Name"> so a box's icon is visible in the output.
+jest.mock("lucide-react", () => {
+  const { createElement } = jest.requireActual("react");
+  return new Proxy({}, { get: (_target, name) => () => createElement("svg", { "data-icon": String(name) }) });
+});
 
 const mockGet = jest.mocked(get);
 const metric = (id: string) => findDashboardMetric(id) as DashboardMetric;
@@ -87,6 +91,61 @@ describe("DashboardMetrics", () => {
 
     expect(within(box("Proyectos activos")).getByRole("link", { name: "Ver Proyectos activos" })).toHaveAttribute("href", "/projects");
     expect(within(box("Ventas del mes")).queryByRole("link")).toBeNull();
+  });
+
+  it("shows a donut box legend with each item's label, detail and formatted value", async () => {
+    mockGet.mockResolvedValue(
+      ok({
+        items: [
+          { label: "Administrador", value: 2, detail: "activos" },
+          { label: "Colaborador", value: 1500, detail: "internos y externos" },
+        ],
+      })
+    );
+
+    renderWithQueryClient(<DashboardMetrics metrics={[metric("users-by-role")]} />);
+
+    const legend = await within(box("Usuarios activos por rol")).findByRole("list", { name: "Leyenda" });
+    const rows = within(legend).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Administrador");
+    expect(rows[0]).toHaveTextContent("activos");
+    expect(rows[0]).toHaveTextContent("2");
+    expect(rows[1]).toHaveTextContent("Colaborador");
+    expect(rows[1]).toHaveTextContent("internos y externos");
+    expect(rows[1]).toHaveTextContent("1.500");
+  });
+
+  it("exposes a bar box's items as text, negative money included", async () => {
+    mockGet.mockResolvedValue(
+      ok({
+        items: [
+          { label: "Web Acme", value: -1200000, detail: "Acme" },
+          { label: "App Beta", value: 300000 },
+        ],
+      })
+    );
+
+    renderWithQueryClient(<DashboardMetrics metrics={[metric("worst-margins")]} />);
+
+    const items = await within(box("Menor margen")).findByRole("list", { name: "Menor margen" });
+    const rows = within(items).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Web Acme");
+    expect(rows[0]).toHaveTextContent("Acme");
+    expect(rows[0]).toHaveTextContent(/-\s?\$\s?1\.200\.000/);
+    expect(rows[1]).toHaveTextContent("App Beta");
+    expect(rows[1]).toHaveTextContent(/300\.000/);
+  });
+
+  it.each(DASHBOARD_METRICS.map((m) => [m.id, m.title] as const))("gives %s an icon and a color tone", (id, title) => {
+    mockGet.mockReturnValue(new Promise(() => {}));
+
+    renderWithQueryClient(<DashboardMetrics metrics={[metric(id)]} />);
+
+    const chip = within(box(title)).getByTestId("metric-icon");
+    expect(chip).toHaveAttribute("data-tone", expect.stringMatching(/^(blue|violet|cyan|emerald|amber|rose)$/));
+    expect(chip.querySelector("svg[data-icon]")).not.toBeNull();
   });
 
   it("explains an empty dashboard", () => {

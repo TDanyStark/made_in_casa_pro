@@ -29,6 +29,16 @@
   --chart-3: hsl(197 37% 24%);
   --chart-4: hsl(43 74% 66%);
   --chart-5: hsl(27 87% 67%);
+  /* Vivid per-item colors for the dashboard charts (the --chart-* set is used elsewhere). */
+  --viz-1: hsl(262 83% 58%);
+  --viz-2: hsl(189 94% 43%);
+  --viz-3: hsl(160 84% 39%);
+  --viz-4: hsl(38 92% 50%);
+  --viz-5: hsl(217 91% 60%);
+  --viz-6: hsl(292 84% 61%);
+  --viz-7: hsl(25 95% 53%);
+  --viz-8: hsl(173 80% 40%);
+  --viz-negative: hsl(347 77% 50%);
   --radius: 0.6rem;
   --color-market-purple: #322fbc;
   --color-market-pink: #8b28c1;
@@ -60,6 +70,15 @@
   --chart-3: hsl(30 80% 55%);
   --chart-4: hsl(280 65% 60%);
   --chart-5: hsl(340 75% 55%);
+  --viz-1: hsl(263 90% 68%);
+  --viz-2: hsl(188 86% 53%);
+  --viz-3: hsl(158 64% 52%);
+  --viz-4: hsl(43 96% 56%);
+  --viz-5: hsl(213 94% 68%);
+  --viz-6: hsl(292 91% 73%);
+  --viz-7: hsl(27 96% 61%);
+  --viz-8: hsl(172 66% 50%);
+  --viz-negative: hsl(351 95% 71%);
   --color-market-purple: #322fbc;
   --color-market-pink: #8b28c1;
   --color-market-green: hsl(120 100% 50%);
