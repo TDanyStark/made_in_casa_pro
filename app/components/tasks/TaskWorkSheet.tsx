@@ -221,7 +221,7 @@ function TaskWorkSheetBody({
               <div className="space-y-3">
                 {context.project_notes ? (
                   <div className="rounded-lg border p-4 text-sm">
-                    <SafeHtml html={context.project_notes} className="prose prose-sm dark:prose-invert max-w-none break-words" />
+                    <SafeHtml projectId={task.project_id} html={context.project_notes} className="prose prose-sm dark:prose-invert max-w-none break-words" />
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">Este proyecto no tiene notas.</p>

@@ -75,9 +75,9 @@ const PROJECT_JOINS = `
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
-export async function getProjectById(id: number): Promise<ProjectType | null> {
+export async function getProjectById(id: number, executor: Pick<typeof db, 'execute'> = db): Promise<ProjectType | null> {
   try {
-    const result = await db.execute({
+    const result = await executor.execute({
       sql: `SELECT ${PROJECT_SELECT} ${PROJECT_JOINS} WHERE p.id = $1`,
       args: [id],
     });

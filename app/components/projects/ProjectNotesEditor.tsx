@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SafeHtml } from "@/components/ui/safe-html";
 import { toast } from "sonner";
-import { Loader2, Check } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { patch } from "@/lib/services/apiService";
+import { uploadProjectImage } from "@/lib/services/uploadProjectImage";
+import { validateImageFile } from "@/lib/project-image-files";
 import { useQueryClient } from "@tanstack/react-query";
 
 const RichTextEditor = dynamic(
@@ -26,44 +28,62 @@ export function ProjectNotesEditor({ projectId, initialContent, canEdit = true, 
   const queryClient = useQueryClient();
   const [content, setContent] = useState(initialContent);
   const [originalContent, setOriginalContent] = useState(initialContent);
-  const [isChanged, setIsChanged] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const requestPending = useRef(false);
   const [syncedInitialContent, setSyncedInitialContent] = useState(initialContent);
   const [editorRevision, setEditorRevision] = useState(0);
+  const canEditProject = canEdit && !readOnly;
+  const isChanged = content !== originalContent;
 
-  // Re-sincroniza con datos nuevos del servidor si no hay ediciones sin guardar.
-  if (initialContent !== syncedInitialContent) {
+  // No remonta el editor durante una carga ni reemplaza un borrador con datos del servidor.
+  if (!isUploading && initialContent !== syncedInitialContent) {
     setSyncedInitialContent(initialContent);
-    if (content === originalContent && content !== initialContent) {
+    if (!isChanged && content !== initialContent) {
       setContent(initialContent);
       setOriginalContent(initialContent);
       setEditorRevision((revision) => revision + 1);
     }
   }
 
-  // Determine if editing is allowed: either canEdit is true (default) OR readOnly is false
-  const canEditProject = canEdit && !readOnly;
+  const uploadImage = async (file: File, insert: (url: unknown) => boolean) => {
+    if (requestPending.current) {
+      toast.error("Espera a que termine la operación y vuelve a adjuntar la imagen.");
+      return;
+    }
+    const error = validateImageFile(file);
+    if (error) {
+      toast.error(error);
+      return;
+    }
 
-  useEffect(() => {
-    setIsChanged(content !== originalContent);
-  }, [content, originalContent]);
+    requestPending.current = true;
+    setIsUploading(true);
+    try {
+      const { url } = await uploadProjectImage(projectId, "notes", file);
+      if (!insert(url)) throw new Error("No se pudo adjuntar la imagen");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo adjuntar la imagen");
+    } finally {
+      requestPending.current = false;
+      setIsUploading(false);
+    }
+  };
 
   const handleSave = async () => {
-    if (!isChanged) return;
+    if (!isChanged || requestPending.current) return;
+    requestPending.current = true;
     setIsSubmitting(true);
     try {
       const res = await patch(`projects/${projectId}`, { notes: content });
       if (!res.ok) throw new Error(res.error ?? "Error al guardar");
       setOriginalContent(content);
-      setIsChanged(false);
-      setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 2000);
       queryClient.invalidateQueries({ queryKey: ["project", projectId] });
       toast.success("Notas guardadas");
     } catch (error) {
       toast.error(`Error: ${error instanceof Error ? error.message : "desconocido"}`);
     } finally {
+      requestPending.current = false;
       setIsSubmitting(false);
     }
   };
@@ -73,31 +93,32 @@ export function ProjectNotesEditor({ projectId, initialContent, canEdit = true, 
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold">Notas del proyecto</h3>
         {canEditProject && isChanged && (
-          <Button onClick={handleSave} disabled={isSubmitting} size="sm" className="gap-2">
-            {isSubmitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : showSuccess ? (
-              <Check className="h-3.5 w-3.5" />
-            ) : null}
-            {isSubmitting ? "Guardando..." : showSuccess ? "¡Guardado!" : "Guardar cambios"}
+          <Button onClick={handleSave} disabled={isSubmitting || isUploading} size="sm" className="gap-2">
+            {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {isSubmitting ? "Guardando..." : "Guardar cambios"}
           </Button>
         )}
       </div>
+      {canEditProject && isUploading && (
+        <p role="status" className="text-sm text-muted-foreground">Subiendo imagen...</p>
+      )}
       {canEditProject ? (
         <RichTextEditor
-          key={editorRevision}
+          key={`${projectId}:${editorRevision}`}
           value={content}
           onChange={setContent}
           placeholder="Agrega notas, objetivos o contexto del proyecto..."
           noBorder={true}
           expandable={true}
           title="Notas del proyecto"
+          projectImages={{ projectId, upload: uploadImage, disabled: isSubmitting || isUploading }}
         />
       ) : (
         content ? (
           <SafeHtml
             className="prose prose-sm dark:prose-invert max-w-none rounded-md border bg-muted/20 p-4 text-sm"
             html={content}
+            projectId={projectId}
           />
         ) : (
           <div className="p-4 rounded-md border bg-muted/20 text-sm">

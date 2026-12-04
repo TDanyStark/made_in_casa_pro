@@ -4,27 +4,47 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post } from '@/lib/services/apiService';
+import { uploadProjectImage } from '@/lib/services/uploadProjectImage';
+import { PROJECT_IMAGE_ACCEPT, validateImageFile } from '@/lib/project-image-files';
 import { chatInboxKey } from '@/lib/services/chatInbox';
 import type { ChatMessage, ProjectChat } from '@/lib/queries/projectChat';
 
+type DraftAttachment = { file: File; imageId?: number };
+
 const RECENT_MESSAGES = 10;
+const MAX_CHAT_IMAGES = 4;
+const DRAFT_LAYOUT = 'whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable] px-3 py-2 text-base md:text-sm';
 
 const dayFormat = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' });
 
+function renderMentions(body: string, mention: RegExp, className: string) {
+  return body.split(mention).map((part, i) => i % 2 === 0 ? part :
+    <mark key={i} className={className}>{part}</mark>);
+}
+
+function replyPreview(message: ChatMessage) {
+  return message.body || ((message.images?.length ?? 0) > 1 ? 'Imágenes adjuntas' : 'Imagen adjunta');
+}
+
 export function ProjectChatTab({ projectId, currentUserId }: { projectId: number; currentUserId?: number }) {
   const endpoint = `projects/${projectId}/chat`;
   const [body, setBody] = useState('');
+  const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState('');
   const [parent, setParent] = useState<ChatMessage | null>(null);
   const [notice, setNotice] = useState('');
   const [showOlder, setShowOlder] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
   const historyId = useId();
+  const attachmentHelpId = useId();
   const history = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
+  const draftHighlight = useRef<HTMLDivElement>(null);
   const readAttempts = useRef(new Map<number, 'pending' | 'confirmed' | 'failed'>());
   const queryClient = useQueryClient();
   const chat = useQuery({ queryKey: ['project-chat', projectId], refetchOnMount: 'always', refetchInterval: 30_000, refetchIntervalInBackground: false, queryFn: async () => {
@@ -32,15 +52,55 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
     if (!res.ok || !res.data) throw new Error(res.error || 'No se pudo cargar el chat');
     return res.data;
   } });
-  const send = useMutation({ mutationFn: async () => {
-    const res = await post<{ warning?: string }>(endpoint, { body: body.trim(), replyTo: parent?.id ?? null });
+  const send = useMutation({ mutationFn: async ({ body, replyTo, pending }: {
+    body: string; replyTo: number | null; pending: DraftAttachment[];
+  }) => {
+    const imageIds: number[] = [];
+    for (const attachment of pending) {
+      let imageId = attachment.imageId;
+      if (imageId === undefined) {
+        const image = await uploadProjectImage(projectId, 'chat', attachment.file);
+        imageId = image.id;
+        // Keep each completed upload even if a later upload or the send fails.
+        setAttachments(items => items.map(item => item === attachment ? { ...item, imageId: image.id } : item));
+      }
+      imageIds.push(imageId);
+    }
+    const res = await post<{ warning?: string }>(endpoint, imageIds.length ? { body, replyTo, imageIds } : { body, replyTo });
     if (!res.ok) throw new Error(res.error || 'No se pudo enviar el mensaje');
     return res.data?.warning;
   }, onSuccess: async warning => {
     followLatest.current = true;
-    setBody(''); setParent(null); setNotice(warning ?? '');
+    setBody(''); setParent(null); setAttachments([]); setNotice(warning ?? '');
     await chat.refetch();
   } });
+  const text = body.trim();
+  const canSend = !send.isPending && (text.length > 0 || attachments.length > 0);
+
+  function submitDraft() {
+    if (!canSend) return;
+    setNotice('');
+    setAttachmentError('');
+    send.mutate({ body: text, replyTo: parent?.id ?? null, pending: attachments });
+  }
+
+  function addImages(files: FileList) {
+    if (send.isPending || !files.length) return;
+    if (attachments.length + files.length > MAX_CHAT_IMAGES) {
+      setAttachmentError(`Adjunta hasta ${MAX_CHAT_IMAGES} imágenes por mensaje`);
+      return;
+    }
+    const selected = Array.from(files);
+    for (const file of selected) {
+      const error = validateImageFile(file);
+      if (error) {
+        setAttachmentError(error);
+        return;
+      }
+    }
+    setAttachments([...attachments, ...selected.map(file => ({ file }))]);
+    setAttachmentError('');
+  }
 
   const latest = chat.data?.messages.at(-1)?.id;
   useEffect(() => {
@@ -141,24 +201,68 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
               className="ml-auto [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
               onClick={() => { setParent(message); input.current?.focus(); }}>Responder</Button>
           </div>
-          {original && <blockquote className="truncate border-l-2 pl-2 text-sm text-muted-foreground">En respuesta a {original.author_name}: {original.body}</blockquote>}
-          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.body.split(mention).map((part, i) => i % 2 === 0 ? part :
-            <mark key={i} className="box-decoration-clone rounded-full border border-violet-400 bg-violet-50 px-1.5 font-medium text-violet-900 dark:border-violet-400 dark:bg-violet-200 dark:text-violet-950">{part}</mark>)}</p>
+          {original && <blockquote className="truncate border-l-2 pl-2 text-sm text-muted-foreground">En respuesta a {original.author_name}: {replyPreview(original)}</blockquote>}
+          {message.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{renderMentions(message.body, mention,
+            'box-decoration-clone rounded-full border border-violet-400 bg-violet-50 px-1.5 font-medium text-violet-900 dark:border-violet-400 dark:bg-violet-200 dark:text-violet-950')}</p>}
+          {message.images?.length ? <div className="mt-2 flex flex-wrap gap-2">
+            {message.images.map((image, index) =>
+              // Request the private image directly with the viewer's session cookie.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={image.id} src={image.url} alt={`Imagen adjunta ${index + 1}`} loading="lazy"
+                className="h-48 w-72 max-w-full rounded-md object-contain" />)}
+          </div> : null}
         </article></Fragment>;
       })}
     </div>
-    <form className="flex flex-col gap-2" onSubmit={e => { e.preventDefault(); if (body.trim() && !send.isPending) { setNotice(''); send.mutate(); } }}>
-      {parent && <div className="flex items-center gap-2 text-sm"><span className="truncate">Respondiendo a {parent.author_name}: {parent.body}</span>
+    <form className="flex flex-col gap-2" onSubmit={e => { e.preventDefault(); submitDraft(); }}>
+      {parent && <div className="flex items-center gap-2 text-sm"><span className="truncate">Respondiendo a {parent.author_name}: {replyPreview(parent)}</span>
         <Button type="button" variant="ghost" size="sm" disabled={send.isPending} onClick={() => setParent(null)}>Cancelar respuesta</Button></div>}
       <label htmlFor="project-chat-body">Mensaje</label>
-      <Textarea ref={input} id="project-chat-body" value={body} maxLength={4000} disabled={send.isPending}
-        placeholder="Escribe una actualización. Usa @ para mencionar a alguien." onChange={e => setBody(e.target.value)} />
+      <div className="relative">
+        {/* Paint the mention backgrounds behind the native text so its caret and selection stay intact. */}
+        <div ref={draftHighlight} aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 select-none overflow-hidden rounded-md border border-transparent text-transparent forced-colors:hidden ${DRAFT_LAYOUT}`}>
+          {renderMentions(body, mention, 'box-decoration-clone rounded-sm bg-violet-200 text-transparent dark:bg-violet-400/40')}
+          {body.endsWith('\n') ? '\u200b' : null}
+        </div>
+        <Textarea ref={input} id="project-chat-body" className={`relative ${DRAFT_LAYOUT}`} value={body} maxLength={4000} disabled={send.isPending}
+          aria-describedby={attachmentHelpId} placeholder="Escribe una actualización. Usa @ para mencionar a alguien." onChange={e => setBody(e.target.value)}
+          onPaste={e => {
+            const files = e.clipboardData.files;
+            if (!files.length) return;
+            e.preventDefault();
+            addImages(files);
+          }}
+          onScroll={e => { if (draftHighlight.current) draftHighlight.current.scrollTop = e.currentTarget.scrollTop; }} />
+      </div>
       {matches.length > 0 && <ul aria-label="Personas que puedes mencionar" className="rounded-md border">
         {matches.map(p => <li key={p.id}><Button type="button" variant="ghost" disabled={send.isPending} onClick={() => {
           setBody(body.slice(0, body.length - (fragment?.length ?? 0)) + p.email + ' '); input.current?.focus();
         }}>{p.name} · {p.email}</Button></li>)}
       </ul>}
-      <Button type="submit" className="self-end" disabled={send.isPending || !body.trim()}>{send.isPending ? 'Enviando…' : 'Enviar'}</Button>
+      <label className="space-y-1 text-sm">Adjuntar imágenes
+        <Input type="file" accept={PROJECT_IMAGE_ACCEPT} multiple disabled={send.isPending} aria-describedby={attachmentHelpId}
+          onChange={e => {
+            const { files } = e.currentTarget;
+            if (files) addImages(files);
+            e.currentTarget.value = '';
+          }} />
+      </label>
+      <p id={attachmentHelpId} className="text-xs text-muted-foreground">
+        Pega o selecciona hasta {MAX_CHAT_IMAGES} imágenes PNG, JPEG o WebP de hasta 10 MiB cada una.
+      </p>
+      {attachments.length > 0 && <ul aria-label="Imágenes pendientes" className="space-y-1">
+        {attachments.map(({ file }, index) => <li key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-md border px-2">
+          <span className="min-w-0 flex-1 truncate">{file.name}</span>
+          <Button type="button" variant="ghost" size="sm" disabled={send.isPending} aria-label={`Quitar ${file.name}`}
+            onClick={() => {
+              setAttachments(files => files.filter((_, i) => i !== index));
+              setAttachmentError('');
+            }}>Quitar</Button>
+        </li>)}
+      </ul>}
+      {attachmentError && <p role="alert">{attachmentError}</p>}
+      <Button type="submit" className="self-end" disabled={!canSend}>{send.isPending ? 'Enviando…' : 'Enviar'}</Button>
       {send.error && <p role="alert">{send.error.message}</p>}
       {notice && <p role="status">{notice}</p>}
     </form>

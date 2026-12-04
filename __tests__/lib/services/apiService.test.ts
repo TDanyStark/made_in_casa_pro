@@ -58,6 +58,20 @@ describe('fetchApi()', () => {
     expect(callArgs.body).toBe(JSON.stringify({ name: 'test' }));
   });
 
+  it('passes a Blob unchanged with the explicit upload headers and same-origin mode', async () => {
+    const chunk = new Blob(['data'], { type: 'image/png' });
+    const headers = { 'Content-Type': 'image/png', 'Content-Range': 'bytes 0-3/4', 'X-Upload-Token': 'upload' };
+    (global.fetch as jest.Mock).mockReturnValueOnce(mockFetchResponse({ id: 4 }, true, 201));
+
+    const result = await fetchApi('projects/1/images', { method: 'PUT', headers, body: chunk, mode: 'same-origin' });
+
+    expect(global.fetch).toHaveBeenCalledWith('/api/projects/1/images', {
+      method: 'PUT', headers, body: chunk, mode: 'same-origin',
+    });
+    expect((global.fetch as jest.Mock).mock.calls[0][1].body).toBe(chunk);
+    expect(result).toEqual({ ok: true, status: 201, data: { id: 4 } });
+  });
+
   it('sends no body for GET requests', async () => {
     (global.fetch as jest.Mock).mockReturnValueOnce(mockFetchResponse({}));
     await fetchApi('test', { method: 'GET' });
@@ -123,9 +137,11 @@ describe('post()', () => {
   it('calls fetch with method POST and serialized body', async () => {
     (global.fetch as jest.Mock).mockReturnValueOnce(mockFetchResponse({}));
     await post('clients', { name: 'New Client' });
-    const callArgs = (global.fetch as jest.Mock).mock.calls[0][1];
-    expect(callArgs.method).toBe('POST');
-    expect(callArgs.body).toBe(JSON.stringify({ name: 'New Client' }));
+    expect(global.fetch).toHaveBeenCalledWith('/api/clients', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'New Client' }),
+    });
   });
 });
 

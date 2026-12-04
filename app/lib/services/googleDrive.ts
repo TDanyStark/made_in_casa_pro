@@ -1,5 +1,8 @@
+import { Readable } from "node:stream";
 import { google } from "googleapis";
+import { ProjectImageInputError, type RasterMime } from "@/lib/project-images";
 import { getAppSettings } from "@/lib/queries/settings";
+import type { DbTransaction } from "@/lib/db/types";
 import type {
   ProjectDriveFailureCode,
   DriveSyncWarning,
@@ -7,11 +10,10 @@ import type {
 } from "@/lib/definitions";
 
 /**
- * Returns an OAuth2-authenticated Google Drive client using credentials
- * stored in the app_settings table (configured by the admin).
+ * Uses the connected Drive account configured by the admin in app_settings.
  */
-async function getDriveClient() {
-  const settings = await getAppSettings();
+async function getDriveAuth(executor?: Pick<DbTransaction, "execute">) {
+  const settings = await getAppSettings(executor);
 
   if (!settings.google_oauth_client_id || !settings.google_oauth_client_secret) {
     throw new Error(
@@ -48,7 +50,11 @@ async function getDriveClient() {
     throw error;
   }
 
-  return google.drive({ version: "v3", auth: oauth2Client });
+  return oauth2Client;
+}
+
+async function getDriveClient() {
+  return google.drive({ version: "v3", auth: await getDriveAuth() });
 }
 
 /**
@@ -251,7 +257,8 @@ export async function shareFolderWithEmails(
 
 async function listDriveFolderPermissionsWithClient(
   drive: Awaited<ReturnType<typeof getDriveClient>>,
-  folderId: string
+  folderId: string,
+  executor?: Pick<DbTransaction, "execute">
 ): Promise<ProjectDrivePermissionsResponse> {
   const [file, settings] = await Promise.all([
     drive.files.get({
@@ -259,7 +266,7 @@ async function listDriveFolderPermissionsWithClient(
       supportsAllDrives: true,
       fields: "id,capabilities(canShare)",
     }),
-    getAppSettings(),
+    getAppSettings(executor),
   ]);
   const canShare = file.data.capabilities?.canShare === true;
   const connectedEmail = settings.google_oauth_connected_email?.trim().toLowerCase() ?? null;
@@ -298,6 +305,100 @@ async function listDriveFolderPermissionsWithClient(
   } while (pageToken);
 
   return { canShare, permissions };
+}
+
+const driveUploadUrl = "https://www.googleapis.com/upload/drive/v3/files";
+
+export async function getProjectImageDrive(executor?: Pick<DbTransaction, "execute">) {
+  const auth = await getDriveAuth(executor);
+  const drive = google.drive({ version: "v3", auth });
+  const headers = async () => ({ Authorization: `Bearer ${(await auth.getAccessToken()).token}` });
+  const discard = async (fileId: string) => {
+    await drive.files.update({ fileId, supportsAllDrives: true, requestBody: { trashed: true }, fields: "id" });
+  };
+  const verifySessionUrl = (value: string) => {
+    const url = new URL(value);
+    if (url.origin !== "https://www.googleapis.com" || url.username || url.password || url.hash ||
+      !/^\/upload\/drive\/v3\/files(?:\/[\w-]+)?$/.test(url.pathname) || !url.searchParams.get("upload_id")) {
+      throw new Error("Invalid Drive upload session");
+    }
+    return url;
+  };
+
+  return {
+    async checkFolder(folderId: string) {
+      const unavailable = new ProjectImageInputError("No se puede acceder a la carpeta de Google Drive del proyecto", 409);
+      const [folder, access] = await Promise.all([
+        drive.files.get({ fileId: folderId, supportsAllDrives: true, fields: "id,mimeType,trashed,driveId,capabilities(canAddChildren,canTrashChildren)" }),
+        listDriveFolderPermissionsWithClient(drive, folderId, executor),
+      ]).catch(() => { throw unavailable; });
+      if (access.permissions.some(permission => permission.type === "anyone")) {
+        throw new ProjectImageInputError("La carpeta de Google Drive del proyecto está compartida públicamente", 409);
+      }
+      if (folder.data.mimeType !== "application/vnd.google-apps.folder" || folder.data.trashed ||
+        !folder.data.capabilities?.canAddChildren || (folder.data.driveId && !folder.data.capabilities.canTrashChildren) ||
+        !access.permissions.length) throw unavailable;
+    },
+    async start(mimeType: RasterMime, size: number, folderId: string) {
+      const rootDestination = new ProjectImageInputError("La carpeta vinculada no puede ser la raíz de Mi unidad", 409);
+      if (folderId === "root") throw rootDestination;
+      const { data } = await drive.files.generateIds({ count: 1, space: "drive" });
+      const fileId = data.ids?.[0];
+      if (!fileId) throw new Error("Drive did not reserve a file ID");
+      try {
+        const stage = await drive.files.create({
+          supportsAllDrives: true, fields: "id,parents",
+          requestBody: { id: fileId, name: `captura-pendiente-${fileId}`, mimeType, parents: ["root"] },
+        });
+        if (stage.data.id !== fileId || stage.data.parents?.length !== 1) throw new Error("Missing staging file");
+        if (stage.data.parents[0] === folderId) throw rootDestination;
+        const { permissions } = await listDriveFolderPermissionsWithClient(drive, fileId, executor);
+        if (permissions.length !== 1 || permissions[0].type !== "user" || permissions[0].role !== "owner") {
+          throw new ProjectImageInputError("La cuenta de Google Drive no tiene un espacio privado para preparar la imagen", 409);
+        }
+        const response = await fetch(`${driveUploadUrl}/${encodeURIComponent(fileId)}?uploadType=resumable&supportsAllDrives=true&fields=id`, {
+          method: "PATCH", redirect: "manual",
+          headers: { ...await headers(), "Content-Length": "0", "X-Upload-Content-Type": mimeType, "X-Upload-Content-Length": String(size) },
+        });
+        await response.body?.cancel();
+        const location = response.headers.get("location");
+        if (!response.ok || !location) throw new Error("Drive did not start the upload");
+        return { fileId, sessionUrl: verifySessionUrl(location).href };
+      } catch (error) {
+        await discard(fileId).catch(() => console.warn("PROJECT_IMAGE_STAGE_CLEANUP_FAILED", { fileId }));
+        throw error;
+      }
+    },
+    async write(sessionUrl: string, fileId: string, mimeType: RasterMime, bytes: ArrayBuffer, start: number, end: number, total: number) {
+      // Drive's 308 means upload incomplete, not an HTTP redirect.
+      const response = await fetch(verifySessionUrl(sessionUrl), {
+        method: "PUT", redirect: "manual", body: bytes,
+        headers: { ...await headers(), "Content-Type": mimeType, "Content-Range": `bytes ${start}-${end}/${total}` },
+      });
+      if (end + 1 < total) {
+        await response.body?.cancel();
+        if (response.status === 308 && response.headers.get("range") === `bytes=0-${end}`) return;
+      } else if (!response.ok) {
+        await response.body?.cancel();
+      } else if ((await response.json()).id === fileId) {
+        return;
+      }
+      throw new Error("Unexpected Drive upload acknowledgment");
+    },
+    async download(fileId: string) {
+      const { data } = await drive.files.get({ fileId, alt: "media", supportsAllDrives: true }, { responseType: "stream" });
+      return Readable.toWeb(data) as ReadableStream<Uint8Array>;
+    },
+    async move(fileId: string, folderId: string, mimeType: RasterMime) {
+      const { data } = await drive.files.get({ fileId, supportsAllDrives: true, fields: "parents" });
+      if (data.parents?.length !== 1) throw new Error("Missing staging parent");
+      await drive.files.update({
+        fileId, supportsAllDrives: true, addParents: folderId, removeParents: data.parents[0], fields: "id",
+        requestBody: { name: `captura-${fileId}.${mimeType.slice(6)}` },
+      });
+    },
+    discard,
+  };
 }
 
 export async function listDriveFolderPermissions(

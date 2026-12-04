@@ -3,8 +3,9 @@ import { ApiResponse } from "../definitions";
 // Servicio centralizado para manejar todas las llamadas a la API
 type RequestOptions = {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  body?: Record<string, unknown>;
+  body?: Record<string, unknown> | Blob;
   headers?: Record<string, string>;
+  mode?: 'same-origin';
 };
 
 /**
@@ -22,19 +23,18 @@ export async function fetchApi<T>(
     ? endpoint
     : `/api/${endpoint}`;
 
-  // Configuración por defecto de headers
-  const defaultHeaders = {
-    'Content-Type': 'application/json',
-  };
+  const { body } = options;
+  const isBlob = options.method === 'PUT' && typeof Blob !== 'undefined' && body instanceof Blob;
 
   try {
     const response = await fetch(apiPath, {
       method: options.method,
       headers: {
-        ...defaultHeaders,
+        'Content-Type': 'application/json',
         ...options.headers,
       },
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      body: isBlob ? body : body ? JSON.stringify(body) : undefined,
+      ...(options.mode ? { mode: options.mode } : {}),
     });
 
     const data = await response.json().catch(() => ({}));
@@ -65,9 +65,9 @@ export async function get<T>(endpoint: string): Promise<ApiResponse<T>> {
 }
 
 /**
- * Realiza una petición POST
+ * Realiza una petición POST en JSON
  * @param endpoint - Ruta del endpoint (sin /api/)
- * @param data - Datos a enviar en el cuerpo de la petición
+ * @param data - Objeto JSON a enviar
  * @returns Respuesta formateada de la API
  */
 export async function post<T>(

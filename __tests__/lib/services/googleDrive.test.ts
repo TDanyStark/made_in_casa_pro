@@ -2,9 +2,13 @@
  * @jest-environment node
  */
 
+import { Readable } from 'node:stream';
+
 jest.mock("googleapis", () => {
   const listMock = jest.fn();
   const createMock = jest.fn();
+  const generateIdsMock = jest.fn();
+  const filesUpdateMock = jest.fn();
   const filesGetMock = jest.fn();
   const permissionsListMock = jest.fn();
   const permissionsCreateMock = jest.fn();
@@ -23,7 +27,9 @@ jest.mock("googleapis", () => {
         files: {
           list: listMock,
           create: createMock,
+          generateIds: generateIdsMock,
           get: filesGetMock,
+          update: filesUpdateMock,
         },
         permissions: {
           list: permissionsListMock,
@@ -35,6 +41,8 @@ jest.mock("googleapis", () => {
     },
     __listMock: listMock,
     __createMock: createMock,
+    __generateIdsMock: generateIdsMock,
+    __filesUpdateMock: filesUpdateMock,
     __filesGetMock: filesGetMock,
     __permissionsListMock: permissionsListMock,
     __permissionsCreateMock: permissionsCreateMock,
@@ -55,6 +63,7 @@ import {
   listDriveFolderPermissions,
   syncDriveFolderAccess,
   classifyDrivePermissionFailure,
+  getProjectImageDrive,
 } from "@/lib/services/googleDrive";
 import { getAppSettings } from "@/lib/queries/settings";
 
@@ -62,6 +71,8 @@ async function getMocks() {
   const mod = (await import("googleapis")) as unknown as {
     __listMock: jest.Mock;
     __createMock: jest.Mock;
+    __generateIdsMock: jest.Mock;
+    __filesUpdateMock: jest.Mock;
     __filesGetMock: jest.Mock;
     __permissionsListMock: jest.Mock;
     __permissionsCreateMock: jest.Mock;
@@ -71,6 +82,8 @@ async function getMocks() {
   return {
     listMock: mod.__listMock,
     createMock: mod.__createMock,
+    generateIdsMock: mod.__generateIdsMock,
+    filesUpdateMock: mod.__filesUpdateMock,
     filesGetMock: mod.__filesGetMock,
     permissionsListMock: mod.__permissionsListMock,
     permissionsCreateMock: mod.__permissionsCreateMock,
@@ -91,6 +104,124 @@ describe("googleDrive service", () => {
       google_oauth_client_secret: "client-secret",
       google_oauth_refresh_token: "refresh-token",
       google_oauth_connected_email: "connected@test.com",
+    });
+  });
+
+  describe("project image files", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it("uploads privately via Google's resumable session and moves only the staged file to the assigned folder", async () => {
+      const { createMock, filesGetMock, filesUpdateMock, generateIdsMock, permissionsListMock } = await getMocks();
+      const sessionUrl = "https://www.googleapis.com/upload/drive/v3/files/file-5?uploadType=resumable&upload_id=session";
+      const initial = new Response(null, { headers: { location: sessionUrl } });
+      const fetchMock = jest.spyOn(global, "fetch").mockResolvedValueOnce(initial)
+        .mockResolvedValueOnce(new Response(null, { status: 308, headers: { range: "bytes=0-262143" } }))
+        .mockResolvedValueOnce(Response.json({ id: "file-5" }));
+      generateIdsMock.mockResolvedValue({ data: { ids: ["file-5"] } });
+      createMock.mockResolvedValue({ data: { id: "file-5", parents: ["private-parent"] } });
+      filesGetMock.mockResolvedValueOnce({ data: { capabilities: { canShare: true } } });
+      permissionsListMock.mockResolvedValue({ data: { permissions: [{ id: "owner", type: "user", role: "owner" }] } });
+      const drive = await getProjectImageDrive();
+      await expect(drive.start("image/png", 262145, "assigned")).resolves.toEqual({ fileId: "file-5", sessionUrl });
+      expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+        supportsAllDrives: true, requestBody: expect.objectContaining({ id: "file-5", parents: ["root"] }),
+      }));
+      expect(fetchMock).toHaveBeenNthCalledWith(1,
+        "https://www.googleapis.com/upload/drive/v3/files/file-5?uploadType=resumable&supportsAllDrives=true&fields=id", {
+          method: "PATCH", redirect: "manual", headers: {
+            Authorization: "Bearer access-token", "Content-Length": "0", "X-Upload-Content-Type": "image/png", "X-Upload-Content-Length": "262145",
+          },
+        });
+      const first = new ArrayBuffer(262144);
+      await drive.write(sessionUrl, "file-5", "image/png", first, 0, 262143, 262145);
+      expect(fetchMock).toHaveBeenNthCalledWith(2, new URL(sessionUrl), {
+        method: "PUT", redirect: "manual", body: first, headers: {
+          Authorization: "Bearer access-token", "Content-Type": "image/png", "Content-Range": "bytes 0-262143/262145",
+        },
+      });
+      await drive.write(sessionUrl, "file-5", "image/png", new ArrayBuffer(1), 262144, 262144, 262145);
+      filesGetMock.mockResolvedValueOnce({ data: Readable.from([Buffer.from("test")]) });
+      expect(await new Response(await drive.download("file-5")).text()).toBe("test");
+      expect(filesGetMock).toHaveBeenLastCalledWith({ fileId: "file-5", alt: "media", supportsAllDrives: true }, { responseType: "stream" });
+      filesGetMock.mockResolvedValueOnce({ data: { parents: ["private-parent"] } });
+      await drive.move("file-5", "assigned", "image/png");
+      expect(filesUpdateMock).toHaveBeenLastCalledWith({
+        fileId: "file-5", supportsAllDrives: true, addParents: "assigned", removeParents: "private-parent", fields: "id",
+        requestBody: { name: "captura-file-5.png" },
+      });
+    });
+
+    it("does not send OAuth to a foreign URL or accept a partial acknowledgment with the wrong offset", async () => {
+      const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(new Response(null, { status: 308, headers: { range: "bytes=0-2" } }));
+      const drive = await getProjectImageDrive();
+      const chunk = new ArrayBuffer(262144);
+      await expect(drive.write("https://example.org/upload/drive/v3/files?upload_id=foreign", "file-5", "image/png", chunk, 0, 262143, 262145))
+        .rejects.toThrow("Invalid Drive upload session");
+      expect(fetchMock).not.toHaveBeenCalled();
+      await expect(drive.write("https://www.googleapis.com/upload/drive/v3/files?upload_id=real", "file-5", "image/png", chunk, 0, 262143, 262145))
+        .rejects.toThrow("Unexpected Drive upload acknowledgment");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not initiate an upload when the linked destination is its staging root", async () => {
+      const { createMock, filesGetMock, filesUpdateMock, generateIdsMock, permissionsListMock } = await getMocks();
+      const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(Response.json({}));
+      generateIdsMock.mockResolvedValue({ data: { ids: ["file-5"] } });
+      createMock.mockResolvedValue({ data: { id: "file-5", parents: ["my-drive-root"] } });
+      filesGetMock.mockResolvedValueOnce({ data: { capabilities: { canShare: true } } });
+      permissionsListMock.mockResolvedValue({ data: { permissions: [{ id: "owner", type: "user", role: "owner" }] } });
+      await expect((await getProjectImageDrive()).start("image/png", 10, "my-drive-root")).rejects.toMatchObject({
+        status: 409, message: "La carpeta vinculada no puede ser la raíz de Mi unidad",
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(filesUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ fileId: "file-5", requestBody: { trashed: true } }));
+    });
+
+    it("trashes an unusable stage without sending bytes or changing permissions", async () => {
+      const { createMock, filesGetMock, filesUpdateMock, generateIdsMock, permissionsListMock } = await getMocks();
+      const fetchMock = jest.spyOn(global, "fetch");
+      filesGetMock.mockResolvedValueOnce({ data: { capabilities: { canShare: true } } });
+      generateIdsMock.mockResolvedValue({ data: { ids: ["file-5"] } });
+      createMock.mockResolvedValue({ data: { id: "file-5", parents: ["private-parent"] } });
+      permissionsListMock.mockResolvedValue({ data: { permissions: [
+        { id: "owner", type: "user", role: "owner" }, { id: "shared", type: "user", role: "writer" },
+      ] } });
+      await expect((await getProjectImageDrive()).start("image/png", 10, "assigned")).rejects.toMatchObject({ status: 409 });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(filesUpdateMock).toHaveBeenCalledWith({ fileId: "file-5", supportsAllDrives: true, requestBody: { trashed: true }, fields: "id" });
+    });
+  });
+
+  describe("project image folders", () => {
+    it("rejects public link sharing found on a later page without changing permissions", async () => {
+      const { filesGetMock, permissionsListMock, permissionsCreateMock, permissionsUpdateMock, permissionsDeleteMock } = await getMocks();
+      filesGetMock.mockResolvedValue({ data: { mimeType: "application/vnd.google-apps.folder", capabilities: { canAddChildren: true } } });
+      permissionsListMock.mockResolvedValueOnce({ data: { nextPageToken: "next", permissions: [{ id: "named", type: "user", role: "writer" }] } })
+        .mockResolvedValueOnce({ data: { permissions: [{ id: "public", type: "anyone", role: "reader", allowFileDiscovery: false }] } });
+      const drive = await getProjectImageDrive();
+      await expect(drive.checkFolder("assigned")).rejects.toMatchObject({
+        status: 409, message: "La carpeta de Google Drive del proyecto está compartida públicamente",
+      });
+      expect(permissionsListMock).toHaveBeenLastCalledWith(expect.objectContaining({ fileId: "assigned", supportsAllDrives: true, pageToken: "next" }));
+      expect(permissionsCreateMock).not.toHaveBeenCalled();
+      expect(permissionsUpdateMock).not.toHaveBeenCalled();
+      expect(permissionsDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it("permits named inherited access in an accessible shared-drive folder", async () => {
+      const { filesGetMock, permissionsListMock } = await getMocks();
+      filesGetMock.mockResolvedValue({ data: { driveId: "unit", mimeType: "application/vnd.google-apps.folder", capabilities: { canAddChildren: true, canTrashChildren: true } } });
+      permissionsListMock.mockResolvedValue({ data: { permissions: [{ id: "named", type: "user", role: "writer", permissionDetails: [{ inherited: true }] }] } });
+      await expect((await getProjectImageDrive()).checkFolder("assigned")).resolves.toBeUndefined();
+    });
+
+    it("fails clearly without leaking provider errors if ACLs cannot be read", async () => {
+      const { filesGetMock, permissionsListMock } = await getMocks();
+      filesGetMock.mockResolvedValue({ data: { mimeType: "application/vnd.google-apps.folder", capabilities: { canAddChildren: true } } });
+      permissionsListMock.mockRejectedValue(new Error("private provider detail"));
+      await expect((await getProjectImageDrive()).checkFolder("assigned")).rejects.toMatchObject({
+        status: 409, message: "No se puede acceder a la carpeta de Google Drive del proyecto",
+      });
     });
   });
 

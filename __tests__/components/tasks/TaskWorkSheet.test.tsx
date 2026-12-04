@@ -177,6 +177,15 @@ describe('TaskWorkSheet', () => {
     expect(strong.tagName).toBe('STRONG');
   });
 
+  it('shows the project screenshot in the worksheet without enabling images in version notes', async () => {
+    renderSheet({ ...baseContext,
+      project_notes: '<img src="/api/projects/7/images/34" alt="Pantallazo del proyecto">',
+      version_notes: '<img src="/api/projects/7/images/34" alt="Imagen de versión">',
+    });
+    expect(await screen.findByRole('img', { name: 'Pantallazo del proyecto' })).toHaveAttribute('src', '/api/projects/7/images/34');
+    expect(screen.queryByRole('img', { name: 'Imagen de versión' })).not.toBeInTheDocument();
+  });
+
   it('shows an empty message when the project has no notes', async () => {
     renderSheet({ ...baseContext, project_notes: null });
     expect(await screen.findByText('Este proyecto no tiene notas.')).toBeInTheDocument();

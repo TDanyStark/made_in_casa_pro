@@ -18,9 +18,9 @@ const KEYS: (keyof AppSettings)[] = [
   "daily_report_time",
 ];
 
-export async function getAppSettings(): Promise<AppSettings> {
+export async function getAppSettings(executor: Pick<DbTransaction, "execute"> = db): Promise<AppSettings> {
   const placeholders = KEYS.map((_, i) => `$${i + 1}`).join(", ");
-  const result = await db.execute({
+  const result = await executor.execute({
     sql: `SELECT key, value FROM app_settings WHERE key IN (${placeholders})`,
     args: KEYS,
   });

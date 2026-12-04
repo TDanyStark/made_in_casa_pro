@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
 import { UserRole } from "@/lib/definitions";
+import { projectImageDescriptor, type ProjectImage } from "@/lib/project-images";
 
 export type ChatPerson = { id: number; name: string; email: string };
-export type ChatMessage = { id: number; author_id: number | null; author_name: string; body: string; created_at: string; reply_to: number | null };
+export type ChatMessage = { id: number; author_id: number | null; author_name: string; body: string; created_at: string; reply_to: number | null; images: ProjectImage[] };
 export type ProjectChat = { messages: ChatMessage[]; people: ChatPerson[] };
 
 export async function getChatPeople(projectId: number, tx: Pick<typeof db, 'execute'> = db): Promise<ChatPerson[]> {
@@ -20,11 +21,28 @@ export async function getChatPeople(projectId: number, tx: Pick<typeof db, 'exec
 
 export async function getChatMessages(projectId: number): Promise<ChatMessage[]> {
   const { rows } = await db.execute({
-    sql: `SELECT id, author_id, author_name, body, created_at, reply_to FROM project_chat_messages
-          WHERE project_id = $1 ORDER BY id`,
+    sql: `SELECT m.id, m.author_id, m.author_name, m.body, m.created_at, m.reply_to,
+            COALESCE((SELECT json_agg(i.id ORDER BY i.id) FROM project_images i
+                      WHERE i.project_id = m.project_id AND i.chat_message_id = m.id), '[]'::json) AS image_ids
+          FROM project_chat_messages m WHERE m.project_id = $1 ORDER BY m.id`,
     args: [projectId],
   });
-  return rows as unknown as ChatMessage[];
+  return (rows as unknown as (Omit<ChatMessage, 'images'> & { image_ids: number[] })[])
+    .map(({ image_ids, ...message }) => ({
+      ...message,
+      images: image_ids.map(id => projectImageDescriptor(projectId, id)),
+    }));
+}
+
+export async function claimChatImages(projectId: number, userId: number, messageId: number, imageIds: number[], tx: Pick<typeof db, 'execute'>) {
+  const { rows } = await tx.execute({
+    sql: `UPDATE project_images SET chat_message_id = $3
+          WHERE project_id = $1 AND user_id = $2 AND purpose = 'chat'
+            AND chat_message_id IS NULL AND upload_token_hash IS NULL AND id = ANY($4::integer[])
+          RETURNING id`,
+    args: [projectId, userId, messageId, imageIds],
+  });
+  return rows.length === imageIds.length;
 }
 
 export async function addChatMessage(projectId: number, authorId: number, body: string, replyTo: number | null, tx: Pick<typeof db, 'execute'> = db) {

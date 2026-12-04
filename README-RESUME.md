@@ -3,9 +3,19 @@
 ### Chat por proyecto
 En el detalle del proyecto, **Chat** guarda las actualizaciones con autor y fecha, sin modificar las notas. Puede participar quien tenga acceso al detalle; una invitación para cotizar no basta. Escribe `@` y selecciona por nombre o correo. **Responder** vincula el mensaje y avisa por correo al autor del original. Los enlaces del correo abren la pestaña Chat. El historial muestra los diez mensajes más recientes, con los propios a la derecha y separadores por día. Mientras el chat está abierto y visible se actualiza cada 30 segundos. **Recargar chat** permite actualizarlo antes sin perder el borrador.
 
+Al seleccionar una persona, su `@correo` queda resaltado en el borrador. Para compartir un pantallazo, pégalo en el campo **Mensaje** con Ctrl+V o ⌘V, o usa **Adjuntar imágenes**. Puedes quitar los archivos antes de enviar, añadir texto o enviar solo las imágenes. Cada mensaje admite hasta cuatro PNG, JPEG o WebP de hasta 10 MiB cada uno.
+
 El enlace **Chat** del menú lateral abre **Conversaciones**. **Sin leer** muestra una fila por proyecto con el mensaje pendiente más reciente, su autor y el número de mensajes que te faltan por leer. **Todos** incluye también conversaciones al día. El contador lateral suma mensajes, no proyectos. Abrir la bandeja no marca nada: al abrir el chat del proyecto se actualiza únicamente tu lectura para los mensajes cargados. Tus propios mensajes no generan pendientes y los permisos son los mismos que en el detalle del proyecto. Un mensaje leído no implica que se haya respondido.
 
 Los avisos pendientes se revisan también cada 15 minutos con GitHub Actions, sin necesidad de abrir el chat. El trabajo de producción usa una identidad temporal de GitHub (OIDC), sin contraseña compartida. No reenvía avisos marcados como enviados y solo contacta a usuarios que aún pueden abrir el proyecto. Si el proveedor aceptó un correo pero no confirmó la entrega antes de una interrupción, el reintento puede duplicarlo.
+
+### Imágenes en proyectos
+
+En **Notas del proyecto**, pega un pantallazo desde el portapapeles o usa **Adjuntar imagen** para elegir un archivo PNG, JPEG o WebP (máximo 10 MiB). Espera a que la imagen aparezca en el editor y pulsa **Guardar cambios** para que quede en la nota al volver a abrirla.
+
+Las capturas del chat y las notas se guardan como **archivos en la carpeta de Google Drive ya asignada al proyecto**. PostgreSQL conserva la referencia y los metadatos; no guarda las imágenes. En la aplicación se ven sin abrir Drive. Desde Drive las pueden ver quienes ya tienen acceso a esa carpeta. La aplicación no crea enlaces públicos.
+
+Si un proyecto no tiene carpeta o la cuenta conectada no puede escribir en ella, revisa **Información → Carpeta en Drive**. Consulta [Capturas en notas y chat](#capturas-en-notas-y-chat) para los detalles de la carga, permisos y conservación.
 
 Plataforma interna de gestión de proyectos de agencia: clientes (laboratorios),
 sus gerentes, marcas, proyectos y las tareas que los ejecutan, con cotización por
@@ -697,6 +707,16 @@ falte, como `DATABASE_URL`. Con `NODE_ENV=production`, `db:migrate` usa
 Antes de habilitar **Cuentas de cobro**, aplica `031_collection_accounts.sql` con el runner del proyecto. Crea las tablas de cuentas, detalles históricos, movimientos y reservas de tareas sin modificar las tareas existentes.
 
 Antes de habilitar la bandeja **Chat**, aplica `030_project_chat_reads.sql` con el runner del proyecto. La migración registra qué mensajes ha leído cada usuario; no modifica los mensajes existentes. Sin un registro de lectura, los mensajes de otras personas aparecen como pendientes.
+
+Antes de desplegar la API de imágenes de notas y chat, aplica `033_project_images.sql` con el runner del proyecto. PostgreSQL conserva solo los identificadores de Drive, metadatos y estado de carga; no guarda bytes ni base64. La migración permite mensajes sin texto cuando se adjuntan imágenes y no reescribe los mensajes guardados.
+
+#### Capturas en notas y chat
+
+- Se aceptan PNG, JPEG y WebP de hasta 10 MiB y 16.777.216 píxeles. En notas se requieren permisos de edición; en el chat los participantes pueden enviar hasta cuatro imágenes propias por mensaje, incluso sin texto.
+- La cuenta OAuth de la aplicación prepara cada captura en privado en **Mi unidad**; después de validarla la mueve a la **carpeta ya vinculada al proyecto**, incluida una unidad compartida si la cuenta puede mover archivos a ella y enviarlos a su papelera. No se crean carpetas ni enlaces públicos ni se modifican permisos. Los destinatarios con acceso heredado pueden ver los archivos directamente en Drive. En la app los enlaces internos requieren sesión y acceso al proyecto; las descargas se transmiten sin caché compartida.
+- Si no hay carpeta vinculada, no se puede inspeccionar o escribir en ella, o está abierta a cualquier persona con el enlace, la carga se rechaza con un error claro. Verifica la cuenta conectada, el permiso de la carpeta y el enlace en **Información → Carpeta en Drive**. Usa una carpeta del proyecto, no la raíz de **Mi unidad**. Si cambió la carpeta o Drive venció/interrumpió la sesión de carga, vuelve a seleccionar la captura e inicia otra carga.
+- El navegador inicia la carga con JSON y envía fragmentos binarios de hasta 2 MiB por `PUT` con `Content-Range` y `X-Upload-Token`. Cada fragmento intermedio devuelve `202`; la captura solo recibe un enlace interno con el `201` final.
+- Las capturas publicadas permanecen en Drive al desvincular una carpeta o eliminar un proyecto o mensaje. Los archivos de cargas rechazadas se envían a la papelera cuando es posible. No hay borrado automático de cargas abandonadas (incluidas las capturas de chat subidas pero no enviadas); revisa las cargas antiguas y los avisos de limpieza en el servidor antes de retirar manualmente archivos identificados. Durante una carga, PostgreSQL conserva temporalmente la URL de sesión de Drive y la posición del siguiente fragmento. Esa URL nunca sale al navegador y se elimina al finalizar la carga.
 
 `npm run db:migrate` ejecuta `db/migrate.ts`. Carga `.env.local` y `.env`
 (ver arriba), crea la tabla de control `_migrations`, lee `db/migrations/*.sql` en

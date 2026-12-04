@@ -12,6 +12,33 @@ describe('SafeHtml', () => {
     expect(container.querySelector('p')).toHaveTextContent('hola');
   });
 
+  it('renders only canonical images from the selected project and strips extra image attributes', () => {
+    const imagePath = '/api/projects/7/images/23';
+    const html = [
+      imagePath,
+      '/api/projects/8/images/23',
+      '/api/projects/7/images/01',
+      '/api/projects/7/images/2147483648',
+      '/api/projects/7/images/23#fragment',
+      '/api/projects/7/images/23?size=small',
+      '/api/projects/7/images/%32%33',
+      '/api/projects/7/images/23\n',
+      '/api/projects/7/images/2\t3',
+      'https://example.com/image.png',
+      '//example.com/image.png',
+      'data:image/png;base64,abcd',
+    ].map((src) => `<img src="${src}" alt="Captura" onerror="alert(1)" srcset="//example.com/a" href="/projects/7">`).join('');
+    const { container, rerender } = render(<SafeHtml html={html} projectId={7} />);
+    const images = container.querySelectorAll('img');
+    expect(images).toHaveLength(1);
+    expect(images[0].outerHTML).toBe(`<img src="${imagePath}" alt="Captura">`);
+
+    rerender(<SafeHtml html={html} projectId={9} />);
+    expect(container.querySelector('img')).toBeNull();
+    rerender(<SafeHtml html={html} />);
+    expect(container.querySelector('img')).toBeNull();
+  });
+
   it('keeps tiptap formatting', () => {
     const html =
       '<h2>T</h2><p><strong>b</strong><em>i</em><u>u</u><s>s</s><code>c</code></p>' +
