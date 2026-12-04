@@ -1,9 +1,12 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { get, post } from '@/lib/services/apiService';
 import { ProjectChatTab } from '@/components/projects/ProjectChatTab';
-jest.mock('lucide-react', () => ({ RefreshCw: () => <svg aria-hidden="true" /> }));
+jest.mock('lucide-react', () => {
+  const icon = () => <svg aria-hidden="true" />;
+  return { RefreshCw: icon, Plus: icon, SendHorizontal: icon, ImageIcon: icon, X: icon, XIcon: icon, LoaderCircle: icon, Trash2: icon };
+});
 jest.mock('@/lib/services/apiService', () => ({
   ...jest.requireActual('@/lib/services/apiService'),
   get: jest.fn(),
@@ -11,6 +14,12 @@ jest.mock('@/lib/services/apiService', () => ({
 }));
 
 const originalFetch = global.fetch;
+const originalCreateObjectURL = URL.createObjectURL;
+const originalRevokeObjectURL = URL.revokeObjectURL;
+const createObjectURL = jest.fn((file: File) => `blob:${file.name}`);
+const revokeObjectURL = jest.fn();
+beforeAll(() => { Object.assign(URL, { createObjectURL, revokeObjectURL }); });
+afterAll(() => { Object.assign(URL, { createObjectURL: originalCreateObjectURL, revokeObjectURL: originalRevokeObjectURL }); });
 afterEach(() => { global.fetch = originalFetch; });
 
 function stubChatTransport() {
@@ -28,6 +37,8 @@ const imageEndpoint = '/api/projects/1/images';
 const chatEndpoint = '/api/projects/1/chat';
 
 beforeEach(() => {
+  createObjectURL.mockClear();
+  revokeObjectURL.mockClear();
   jest.mocked(get).mockReset();
   jest.mocked(post).mockReset().mockResolvedValue({ ok: true, status: 200, data: { ok: true } });
 });
@@ -58,8 +69,56 @@ function openChat(bodies: string[]) {
     messages: bodies.map((body, i) => ({ id: i + 1, body, author_name: 'Carmen', created_at: '2026-01-01T12:00:00Z', reply_to: null })),
     people: [{ id: 7, name: 'Ana López', email: 'ana@example.org' }],
   } });
-  render(<QueryClientProvider client={new QueryClient()}><ProjectChatTab projectId={1} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient()}><ProjectChatTab projectId={1} /></QueryClientProvider>);
 }
+
+it('keeps one caption and pending images when leaving and reopening the preview', async () => {
+  const fetch = stubChatTransport();
+  const { unmount } = openChat([]);
+  const user = userEvent.setup();
+  const draft = await screen.findByRole('textbox', { name: 'Mensaje' });
+  const picker = screen.getByLabelText('Adjuntar imágenes');
+  expect(picker).not.toBeVisible();
+  const openPicker = jest.spyOn(picker, 'click');
+  await user.click(screen.getByRole('button', { name: 'Adjuntar imágenes' }));
+  expect(openPicker).toHaveBeenCalledTimes(1);
+  await user.type(draft, 'Un avance');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  const file = new File(['data'], 'avance.png', { type: 'image/png' });
+  await user.upload(picker, file);
+  const preview = await screen.findByRole('dialog', { name: 'Vista previa de imágenes' });
+  const caption = within(preview).getByRole('textbox', { name: 'Pie de foto' });
+  expect(caption).toHaveValue('Un avance');
+  await waitFor(() => expect(caption).toHaveFocus());
+  await user.keyboard(' listo');
+  expect(within(preview).getByRole('img', { name: file.name })).toHaveAttribute('src', 'blob:avance.png');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  const resumed = screen.getByRole('textbox', { name: 'Mensaje' });
+  expect(resumed).toHaveValue('Un avance listo');
+  await waitFor(() => expect(resumed).toHaveFocus());
+  expect(fetch).not.toHaveBeenCalled();
+  expect(revokeObjectURL).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('button', { name: 'Revisar y enviar imágenes' }));
+  expect(await screen.findByRole('textbox', { name: 'Pie de foto' })).toHaveValue('Un avance listo');
+  expect(createObjectURL).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button', { name: 'Volver al chat' }));
+  expect(screen.getByRole('textbox', { name: 'Mensaje' })).toHaveValue('Un avance listo');
+  await user.click(screen.getByRole('button', { name: 'Revisar y enviar imágenes' }));
+  await user.click(screen.getByRole('button', { name: `Quitar ${file.name}` }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Mensaje' })).toHaveValue('Un avance listo');
+  expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(revokeObjectURL).toHaveBeenNthCalledWith(1, 'blob:avance.png');
+
+  await user.upload(picker, new File(['data'], 'otro.webp', { type: 'image/webp' }));
+  unmount();
+  expect(revokeObjectURL).toHaveBeenCalledTimes(2);
+  expect(revokeObjectURL).toHaveBeenNthCalledWith(2, 'blob:otro.webp');
+});
 
 it('sends only the pending images from the picker and clipboard when the draft has no text', async () => {
   openChat([]);
@@ -79,25 +138,40 @@ it('sends only the pending images from the picker and clipboard when the draft h
 
   expect(picker).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp');
   expect(send).toBeDisabled();
-  await user.upload(picker, [selected, removed]);
-  expect(screen.getByText(removed.name)).toBeVisible();
-  await user.click(screen.getByRole('button', { name: `Quitar ${removed.name}` }));
-  expect(screen.queryByText(removed.name)).not.toBeInTheDocument();
-  fireEvent.paste(draft, { clipboardData: { files: [pasted] } });
-  expect(screen.getByText(selected.name)).toBeVisible();
-  expect(screen.getByText(pasted.name)).toBeVisible();
-  expect(draft).toHaveValue('');
-  expect(send).toBeEnabled();
+  fireEvent.paste(draft, { clipboardData: { files: [selected] } });
+  const preview = await screen.findByRole('dialog', { name: 'Vista previa de imágenes' });
+  const openPicker = jest.spyOn(picker, 'click');
+  await user.click(within(preview).getByRole('button', { name: 'Añadir más imágenes' }));
+  expect(openPicker).toHaveBeenCalledTimes(1);
+  // The modal blocks pointer events outside it; emulate the native picker's change event.
+  fireEvent.change(picker, { target: { files: [removed] } });
+  const thumbnail = within(preview).getByRole('button', { name: `Ver ${removed.name}` });
+  expect(thumbnail).toHaveAttribute('aria-pressed', 'false');
+  await user.click(thumbnail);
+  expect(thumbnail).toHaveAttribute('aria-pressed', 'true');
+  expect(within(preview).getByRole('img', { name: removed.name })).toHaveAttribute('src', `blob:${removed.name}`);
+  await user.click(within(preview).getByRole('button', { name: `Quitar ${removed.name}` }));
+  expect(within(preview).queryByRole('button', { name: `Ver ${removed.name}` })).not.toBeInTheDocument();
+  expect(revokeObjectURL).toHaveBeenCalledWith(`blob:${removed.name}`);
+  expect(within(preview).getByRole('img', { name: selected.name })).toHaveAttribute('src', `blob:${selected.name}`);
+  const caption = within(preview).getByRole('textbox', { name: 'Pie de foto' });
+  fireEvent.paste(caption, { clipboardData: { files: [pasted] } });
+  expect(within(preview).getByRole('button', { name: `Ver ${selected.name}` })).toBeVisible();
+  expect(within(preview).getByRole('button', { name: `Ver ${pasted.name}` })).toBeVisible();
+  expect(caption).toHaveValue('');
+  const sendImages = within(preview).getByRole('button', { name: 'Enviar' });
+  expect(sendImages).toBeEnabled();
   expect(fetch).not.toHaveBeenCalled();
 
-  await user.click(send);
+  await user.click(sendImages);
   await waitFor(() => expect(fetch).toHaveBeenNthCalledWith(1, imageEndpoint, {
     method: 'POST', mode: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ purpose: 'chat', mimeType: selected.type, size: selected.size }),
   }));
-  await waitFor(() => expect(screen.queryByText(pasted.name)).not.toBeInTheDocument());
-  expect(screen.queryByText(selected.name)).not.toBeInTheDocument();
-  expect(send).toBeDisabled();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.queryByRole('button', { name: 'Revisar y enviar imágenes' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+  expect(revokeObjectURL.mock.calls.flat()).toEqual([`blob:${removed.name}`, `blob:${selected.name}`, `blob:${pasted.name}`]);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(5);
   expect(fetch).toHaveBeenNthCalledWith(3, imageEndpoint, {
@@ -121,7 +195,7 @@ it('sends only the pending images from the picker and clipboard when the draft h
 it('rejects an unsupported file, a file over 10 MiB, and a fifth image without changing the draft', async () => {
   const fetch = stubChatTransport();
   openChat([]);
-  const user = userEvent.setup({ applyAccept: false });
+  const user = userEvent.setup();
   const draft = await screen.findByRole('textbox', { name: 'Mensaje' });
   const picker = screen.getByLabelText('Adjuntar imágenes');
   const limit = 10 * 1024 * 1024;
@@ -131,19 +205,22 @@ it('rejects an unsupported file, a file over 10 MiB, and a fifth image without c
   await user.click(draft);
   await user.paste('Texto pegado');
   await user.upload(picker, pending[0]);
-  await user.upload(picker, new File(['data'], 'archivo.svg', { type: 'image/svg+xml' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Adjunta una imagen PNG, JPEG o WebP válida');
-  fireEvent.paste(draft, { clipboardData: { files: [image('grande.png', limit + 1)] } });
-  expect(screen.getByRole('alert')).toHaveTextContent('Las imágenes no pueden superar 10 MiB cada una');
-  await user.upload(picker, pending.slice(1));
-  expect(screen.getAllByRole('button', { name: /^Quitar / })).toHaveLength(4);
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  fireEvent.paste(draft, { clipboardData: { files: [image('quinta.png', 1)] } });
-  expect(screen.getByRole('alert')).toHaveTextContent('Adjunta hasta 4 imágenes por mensaje');
+  const preview = within(await screen.findByRole('dialog', { name: 'Vista previa de imágenes' }));
+  const caption = preview.getByRole('textbox', { name: 'Pie de foto' });
+  fireEvent.change(picker, { target: { files: [new File(['data'], 'archivo.svg', { type: 'image/svg+xml' })] } });
+  expect(preview.getByRole('alert')).toHaveTextContent('Adjunta una imagen PNG, JPEG o WebP válida');
+  fireEvent.paste(caption, { clipboardData: { files: [image('grande.png', limit + 1)] } });
+  expect(preview.getByRole('alert')).toHaveTextContent('Las imágenes no pueden superar 10 MiB cada una');
+  fireEvent.change(picker, { target: { files: pending.slice(1) } });
+  expect(preview.queryByRole('button', { name: 'Añadir más imágenes' })).not.toBeInTheDocument();
+  expect(preview.queryByRole('alert')).not.toBeInTheDocument();
+  fireEvent.paste(caption, { clipboardData: { files: [image('quinta.png', 1)] } });
+  expect(preview.getByRole('alert')).toHaveTextContent('Adjunta hasta 4 imágenes por mensaje');
 
-  expect(draft).toHaveValue('Texto pegado');
-  expect(screen.getAllByRole('button', { name: /^Quitar / })).toHaveLength(4);
-  for (const file of pending) expect(screen.getByText(file.name)).toBeVisible();
+  expect(caption).toHaveValue('Texto pegado');
+  expect(preview.getAllByRole('button', { name: /^Ver / })).toHaveLength(4);
+  for (const file of pending) expect(preview.getByRole('button', { name: `Ver ${file.name}` })).toBeVisible();
+  expect(createObjectURL).toHaveBeenCalledTimes(4);
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -164,18 +241,28 @@ it('renders saved images and keeps an image reply with its mention and attachmen
   const user = userEvent.setup();
   const draft = await screen.findByRole('textbox', { name: 'Mensaje' });
   expect(screen.getByRole('img', { name: 'Imagen adjunta 1' })).toHaveAttribute('src', original.images[0].url);
+  const openImage = screen.getByRole('button', { name: 'Ampliar imagen adjunta 1' });
+  openImage.focus();
+  await user.keyboard('{Enter}');
+  const viewer = within(await screen.findByRole('dialog', { name: 'Imagen adjunta 1' }));
+  expect(viewer.getByRole('img', { name: 'Imagen adjunta 1' })).toHaveAttribute('src', original.images[0].url);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(openImage).toHaveFocus());
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Responder' }));
+  expect(draft).toHaveFocus();
   expect(screen.getByText('Respondiendo a Carmen: Imagen adjunta')).toBeVisible();
-  await user.type(draft, 'Listo @ana');
-  await user.click(screen.getByRole('button', { name: /Ana López/ }));
   const file = new File(['data'], 'respuesta.png', { type: 'image/png' });
   await user.upload(screen.getByLabelText('Adjuntar imágenes'), file);
+  const caption = await screen.findByRole('textbox', { name: 'Pie de foto' });
+  await user.type(caption, 'Listo @ana');
+  await user.click(screen.getByRole('button', { name: /Ana López/ }));
   await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar el mensaje y sus avisos');
-  expect(draft).toHaveValue(`${body} `);
+  expect(caption).toHaveValue(`${body} `);
   expect(screen.getByText('@ana@example.org', { selector: 'mark' })).toHaveClass('bg-violet-200');
-  expect(screen.getByText(file.name)).toBeVisible();
+  expect(screen.getByRole('img', { name: file.name })).toBeVisible();
   expect(screen.getByText('Respondiendo a Carmen: Imagen adjunta')).toBeVisible();
   expect(get).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
@@ -187,8 +274,8 @@ it('renders saved images and keeps an image reply with its mention and attachmen
   expect(screen.getAllByRole('img', { name: 'Imagen adjunta 1' })[1]).toHaveAttribute('src', reply.images[0].url);
   const highlight = screen.getByText('@ana@example.org', { selector: 'mark' });
   expect(highlight.closest('article')).toHaveTextContent(body);
-  expect(draft).toHaveValue('');
-  expect(screen.queryByText(file.name)).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Mensaje' })).toHaveValue('');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.queryByText('Respondiendo a Carmen: Imagen adjunta')).not.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(4);
@@ -224,14 +311,14 @@ it('does not send chat until all uploads finish, retrying only the failed attach
   expect(screen.getByRole('button', { name: 'Enviando…' })).toBeDisabled();
   await act(async () => finish(response(503, { error: 'Carga interrumpida' })));
   expect(await screen.findByRole('alert')).toHaveTextContent('Carga interrumpida');
-  expect(draft).toHaveValue('Borrador');
-  expect(screen.getByText('primera.png')).toBeVisible();
-  expect(screen.getByText('segunda.webp')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'Pie de foto' })).toHaveValue('Borrador');
+  expect(screen.getByRole('button', { name: 'Ver primera.png' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Ver segunda.webp' })).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(4);
   expect(get).toHaveBeenCalledTimes(1);
 
   await user.click(screen.getByRole('button', { name: 'Enviar' }));
-  await waitFor(() => expect(draft).toHaveValue(''));
+  expect(await screen.findByRole('textbox', { name: 'Mensaje' })).toHaveValue('');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(7);
   expect(fetch).toHaveBeenNthCalledWith(5, imageEndpoint, expect.objectContaining({

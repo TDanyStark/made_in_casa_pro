@@ -2,29 +2,21 @@
 
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { ImageIcon, RefreshCw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { ChatComposer, renderMentions } from './ChatComposer';
+import { ChatMediaDialog, ChatMediaPreview, ChatMediaStage, type DraftAttachment } from './ChatMediaPreview';
 import { get, post } from '@/lib/services/apiService';
 import { uploadProjectImage } from '@/lib/services/uploadProjectImage';
 import { PROJECT_IMAGE_ACCEPT, validateImageFile } from '@/lib/project-image-files';
 import { chatInboxKey } from '@/lib/services/chatInbox';
 import type { ChatMessage, ProjectChat } from '@/lib/queries/projectChat';
 
-type DraftAttachment = { file: File; imageId?: number };
-
 const RECENT_MESSAGES = 10;
 const MAX_CHAT_IMAGES = 4;
-const DRAFT_LAYOUT = 'whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable] px-3 py-2 text-base md:text-sm';
 
 const dayFormat = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' });
-
-function renderMentions(body: string, mention: RegExp, className: string) {
-  return body.split(mention).map((part, i) => i % 2 === 0 ? part :
-    <mark key={i} className={className}>{part}</mark>);
-}
 
 function replyPreview(message: ChatMessage) {
   return message.body || ((message.images?.length ?? 0) > 1 ? 'Imágenes adjuntas' : 'Imagen adjunta');
@@ -39,14 +31,34 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
   const [notice, setNotice] = useState('');
   const [showOlder, setShowOlder] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [selectedUrl, setSelectedUrl] = useState<string>();
+  const [viewer, setViewer] = useState<{ src: string; label: string } | null>(null);
   const historyId = useId();
-  const attachmentHelpId = useId();
   const history = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
-  const draftHighlight = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const viewerTrigger = useRef<HTMLButtonElement>(null);
+  const previewUrls = useRef(new Set<string>());
   const readAttempts = useRef(new Map<number, 'pending' | 'confirmed' | 'failed'>());
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const urls = previewUrls.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
+
+  function releasePreview(url: string) {
+    if (previewUrls.current.delete(url)) URL.revokeObjectURL(url);
+  }
+
+  function openPicker() {
+    picker.current?.click();
+  }
   const chat = useQuery({ queryKey: ['project-chat', projectId], refetchOnMount: 'always', refetchInterval: 30_000, refetchIntervalInBackground: false, queryFn: async () => {
     const res = await get<ProjectChat>(endpoint);
     if (!res.ok || !res.data) throw new Error(res.error || 'No se pudo cargar el chat');
@@ -69,16 +81,24 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
     const res = await post<{ warning?: string }>(endpoint, imageIds.length ? { body, replyTo, imageIds } : { body, replyTo });
     if (!res.ok) throw new Error(res.error || 'No se pudo enviar el mensaje');
     return res.data?.warning;
-  }, onSuccess: async warning => {
+  }, onSuccess: async (warning, { pending }) => {
     followLatest.current = true;
+    for (const attachment of pending) releasePreview(attachment.previewUrl);
     setBody(''); setParent(null); setAttachments([]); setNotice(warning ?? '');
+    setPreviewOpen(false);
+    setSelectedUrl(undefined);
     await chat.refetch();
   } });
   const text = body.trim();
   const canSend = !send.isPending && (text.length > 0 || attachments.length > 0);
+  const activeAttachment = attachments.find(item => item.previewUrl === selectedUrl) ?? attachments[0];
 
   function submitDraft() {
     if (!canSend) return;
+    if (attachments.length && !previewOpen) {
+      setPreviewOpen(true);
+      return;
+    }
     setNotice('');
     setAttachmentError('');
     send.mutate({ body: text, replyTo: parent?.id ?? null, pending: attachments });
@@ -98,15 +118,30 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
         return;
       }
     }
-    setAttachments([...attachments, ...selected.map(file => ({ file }))]);
+    const added = selected.map(file => {
+      const previewUrl = URL.createObjectURL(file);
+      previewUrls.current.add(previewUrl);
+      return { file, previewUrl };
+    });
+    setAttachments([...attachments, ...added]);
+    setPreviewOpen(true);
     setAttachmentError('');
   }
 
+  function removeImage(url: string) {
+    releasePreview(url);
+    setAttachments(items => items.filter(item => item.previewUrl !== url));
+    setSelectedUrl(undefined);
+    setAttachmentError('');
+    if (attachments.length === 1) setPreviewOpen(false);
+  }
+
   const latest = chat.data?.messages.at(-1)?.id;
-  useEffect(() => {
+  const scrollToLatest = useCallback(() => {
     const el = history.current;
     if (el && followLatest.current) el.scrollTop = el.scrollHeight;
-  }, [latest]);
+  }, []);
+  useEffect(() => { scrollToLatest(); }, [latest, scrollToLatest]);
 
   const acknowledge = useCallback(async (messages: ChatMessage[], retryIds?: ReadonlySet<number>) => {
     const panel = history.current;
@@ -171,9 +206,25 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
   const email = String.raw`[^\s@(),;:"<>]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`;
   const mention = new RegExp(String.raw`(?<![^\s¿¡,;:()«“"'])(@(?:${[email, ...names].join('|')}))(?![\p{L}\p{N}_@+-]|\.[\p{L}\p{N}])`, 'iu');
   const byId = new Map(messages.map(message => [message.id, message]));
-  const fragment = body.match(/(?:^|\s)@([^\s]*)$/)?.[1];
-  const matches = fragment === undefined ? [] : people.filter(p =>
-    `${p.name} ${p.email}`.toLowerCase().includes(fragment.toLowerCase())).slice(0, 8);
+  const composer = <ChatComposer input={input} body={body} onChange={setBody} mention={mention} people={people}
+    caption={previewOpen} pending={send.isPending} canSend={canSend} onSubmit={submitDraft}
+    onPick={previewOpen ? undefined : openPicker} onPasteFiles={addImages}
+    sendLabel={!previewOpen && attachments.length > 0 ? 'Revisar y enviar imágenes' : 'Enviar'}>
+    {parent && <div className="flex min-w-0 items-center gap-2 rounded-xl bg-muted/60 pl-3 text-sm">
+      <span className="min-w-0 flex-1 truncate">Respondiendo a {parent.author_name}: {replyPreview(parent)}</span>
+      <Button type="button" variant="ghost" size="icon" className="size-11 rounded-full" disabled={send.isPending}
+        aria-label="Cancelar respuesta" title="Cancelar respuesta" onClick={() => { setParent(null); input.current?.focus(); }}>
+        <X aria-hidden="true" />
+      </Button>
+    </div>}
+    {!previewOpen && attachments.length > 0 && <p className="flex items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground">
+      <ImageIcon className="size-4" aria-hidden="true" />
+      {attachments.length === 1 ? '1 imagen pendiente' : `${attachments.length} imágenes pendientes`}
+    </p>}
+    {attachmentError && <p role="alert" className="text-sm text-destructive">{attachmentError}</p>}
+    {send.error && <p role="alert" className="text-sm text-destructive">{send.error.message}</p>}
+    {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+  </ChatComposer>;
 
   return <section aria-label="Chat del proyecto" className="mx-auto flex w-full min-w-0 max-w-[800px] flex-col gap-4 rounded-lg border border-border p-3 sm:p-5">
     <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Chat del proyecto</h2>{reloadButton}</header>
@@ -193,78 +244,50 @@ export function ProjectChatTab({ projectId, currentUserId }: { projectId: number
         const original = message.reply_to ? byId.get(message.reply_to) : null;
         return <Fragment key={message.id}>
           {firstOfDay && <h3 className="flex items-center gap-3 text-xs font-semibold text-muted-foreground before:flex-1 before:border-t after:flex-1 after:border-t">{day === today ? 'Hoy' : dayFormat.format(at)}</h3>}
-          <article className={`group min-w-0 max-w-[86%] rounded-md border p-3 ${own ? 'self-end rounded-br-sm bg-muted' : 'self-start rounded-bl-sm'}`} tabIndex={0}>
+          <article className={`group min-w-0 rounded-md border p-3 ${message.images?.length ? 'max-w-[min(86%,26rem)]' : 'max-w-[86%]'} ${own ? 'self-end rounded-br-sm bg-muted' : 'self-start rounded-bl-sm'}`} tabIndex={0}>
           <div className="flex flex-wrap items-center gap-2">
             <strong>{own ? 'Tú' : message.author_name}</strong>
             <time className="text-xs text-muted-foreground" dateTime={message.created_at}>{timeFormat.format(at)}</time>
             <Button type="button" size="sm" variant="ghost" disabled={send.isPending}
-              className="ml-auto [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+              className="ml-auto h-11 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
               onClick={() => { setParent(message); input.current?.focus(); }}>Responder</Button>
           </div>
           {original && <blockquote className="truncate border-l-2 pl-2 text-sm text-muted-foreground">En respuesta a {original.author_name}: {replyPreview(original)}</blockquote>}
           {message.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{renderMentions(message.body, mention,
             'box-decoration-clone rounded-full border border-violet-400 bg-violet-50 px-1.5 font-medium text-violet-900 dark:border-violet-400 dark:bg-violet-200 dark:text-violet-950')}</p>}
-          {message.images?.length ? <div className="mt-2 flex flex-wrap gap-2">
-            {message.images.map((image, index) =>
-              // Request the private image directly with the viewer's session cookie.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={image.id} src={image.url} alt={`Imagen adjunta ${index + 1}`} loading="lazy"
-                className="h-48 w-72 max-w-full rounded-md object-contain" />)}
+          {message.images?.length ? <div className="mt-2 flex flex-wrap items-start gap-2">
+            {message.images.map((image, index) => {
+              const label = `Imagen adjunta ${index + 1}`;
+              return <Button key={image.id} type="button" variant="ghost"
+                className="h-auto min-h-11 min-w-11 max-w-full cursor-zoom-in overflow-hidden rounded-xl p-0"
+                aria-label={`Ampliar imagen adjunta ${index + 1}`} aria-haspopup="dialog"
+                onClick={e => { viewerTrigger.current = e.currentTarget; setViewer({ src: image.url, label }); }}>
+                {/* Request the private image directly with the viewer's session cookie. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={image.url} alt={label} loading="lazy" onLoad={scrollToLatest}
+                  className="block h-auto max-h-72 w-auto max-w-full rounded-xl object-contain" />
+              </Button>;
+            })}
           </div> : null}
         </article></Fragment>;
       })}
     </div>
-    <form className="flex flex-col gap-2" onSubmit={e => { e.preventDefault(); submitDraft(); }}>
-      {parent && <div className="flex items-center gap-2 text-sm"><span className="truncate">Respondiendo a {parent.author_name}: {replyPreview(parent)}</span>
-        <Button type="button" variant="ghost" size="sm" disabled={send.isPending} onClick={() => setParent(null)}>Cancelar respuesta</Button></div>}
-      <label htmlFor="project-chat-body">Mensaje</label>
-      <div className="relative">
-        {/* Paint the mention backgrounds behind the native text so its caret and selection stay intact. */}
-        <div ref={draftHighlight} aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 select-none overflow-hidden rounded-md border border-transparent text-transparent forced-colors:hidden ${DRAFT_LAYOUT}`}>
-          {renderMentions(body, mention, 'box-decoration-clone rounded-sm bg-violet-200 text-transparent dark:bg-violet-400/40')}
-          {body.endsWith('\n') ? '\u200b' : null}
-        </div>
-        <Textarea ref={input} id="project-chat-body" className={`relative ${DRAFT_LAYOUT}`} value={body} maxLength={4000} disabled={send.isPending}
-          aria-describedby={attachmentHelpId} placeholder="Escribe una actualización. Usa @ para mencionar a alguien." onChange={e => setBody(e.target.value)}
-          onPaste={e => {
-            const files = e.clipboardData.files;
-            if (!files.length) return;
-            e.preventDefault();
-            addImages(files);
-          }}
-          onScroll={e => { if (draftHighlight.current) draftHighlight.current.scrollTop = e.currentTarget.scrollTop; }} />
-      </div>
-      {matches.length > 0 && <ul aria-label="Personas que puedes mencionar" className="rounded-md border">
-        {matches.map(p => <li key={p.id}><Button type="button" variant="ghost" disabled={send.isPending} onClick={() => {
-          setBody(body.slice(0, body.length - (fragment?.length ?? 0)) + p.email + ' '); input.current?.focus();
-        }}>{p.name} · {p.email}</Button></li>)}
-      </ul>}
-      <label className="space-y-1 text-sm">Adjuntar imágenes
-        <Input type="file" accept={PROJECT_IMAGE_ACCEPT} multiple disabled={send.isPending} aria-describedby={attachmentHelpId}
-          onChange={e => {
-            const { files } = e.currentTarget;
-            if (files) addImages(files);
-            e.currentTarget.value = '';
-          }} />
-      </label>
-      <p id={attachmentHelpId} className="text-xs text-muted-foreground">
-        Pega o selecciona hasta {MAX_CHAT_IMAGES} imágenes PNG, JPEG o WebP de hasta 10 MiB cada una.
-      </p>
-      {attachments.length > 0 && <ul aria-label="Imágenes pendientes" className="space-y-1">
-        {attachments.map(({ file }, index) => <li key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-md border px-2">
-          <span className="min-w-0 flex-1 truncate">{file.name}</span>
-          <Button type="button" variant="ghost" size="sm" disabled={send.isPending} aria-label={`Quitar ${file.name}`}
-            onClick={() => {
-              setAttachments(files => files.filter((_, i) => i !== index));
-              setAttachmentError('');
-            }}>Quitar</Button>
-        </li>)}
-      </ul>}
-      {attachmentError && <p role="alert">{attachmentError}</p>}
-      <Button type="submit" className="self-end" disabled={!canSend}>{send.isPending ? 'Enviando…' : 'Enviar'}</Button>
-      {send.error && <p role="alert">{send.error.message}</p>}
-      {notice && <p role="status">{notice}</p>}
-    </form>
+    <input ref={picker} type="file" hidden aria-label="Adjuntar imágenes" accept={PROJECT_IMAGE_ACCEPT} multiple
+      disabled={send.isPending} onChange={e => {
+        const { files } = e.currentTarget;
+        if (files) addImages(files);
+        e.currentTarget.value = '';
+      }} />
+    {!previewOpen && composer}
+    {activeAttachment && <ChatMediaPreview open={previewOpen} active={activeAttachment} images={attachments}
+      pending={send.isPending} onSelect={setSelectedUrl} onRemove={removeImage}
+      onPick={attachments.length < MAX_CHAT_IMAGES ? openPicker : undefined}
+      onClose={() => setPreviewOpen(false)} restoreFocus={() => input.current?.focus()}>
+      {previewOpen && composer}
+    </ChatMediaPreview>}
+    <ChatMediaDialog open={viewer !== null} onClose={() => setViewer(null)} restoreFocus={() => viewerTrigger.current?.focus()}
+      title={viewer?.label ?? ''} description="Vista ampliada de la imagen del mensaje." closeLabel="Cerrar imagen">
+      {viewer && <ChatMediaStage src={viewer.src} alt={viewer.label} />}
+    </ChatMediaDialog>
   </section>;
 }
